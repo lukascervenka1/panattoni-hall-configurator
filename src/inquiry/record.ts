@@ -47,6 +47,11 @@ export function summarizeConfig(config: HallConfig, catalog: Catalog): string[] 
     `Nakládací doky: ${q.dockCount} ks, vjezdová vrata: ${q.driveInCount} ks`,
     `Prosvětlení haly: ${config.daylight === "both" ? "střešní světlíky + fasádní okna" : config.daylight === "facade" ? "fasádní okna" : "střešní světlíky"}`,
     config.office.enabled ? `Administrativa: ${fmt(config.office.areaM2)} m² na ${config.office.floors} podl.` : "Bez administrativy",
+    config.site.location
+      ? `Místo stavby: ${config.site.location.lat.toFixed(6)}, ${config.site.location.lon.toFixed(6)} (natočení ${fmt(config.site.location.bearingDeg)}°)`
+      : "Místo stavby: neuvedeno",
+    `Počet zaměstnanců: ${config.site.employees > 0 ? fmt(config.site.employees) : "neuvedeno"}`,
+    `Nabíjecí místa: ${config.energy.carChargers} pro osobní auta, ${config.energy.truckChargers} pro nákladní auta`,
   ];
   for (const [categoryId, optionId] of Object.entries(config.selections)) {
     const category = catalog.categories.find((c) => c.category_id === categoryId);

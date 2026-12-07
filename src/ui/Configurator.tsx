@@ -3,7 +3,9 @@ import { useEffect, useRef } from "react";
 import type { PublicCatalog } from "@/catalog/public";
 import { ConfigProvider, useConfigStore } from "@/configurator/state/config-store";
 import { CONFIG_STEPS, useUiStore } from "@/configurator/state/ui-store";
-import { ConceptSection, DimensionsSection, OfficeSection, OpeningsSection } from "./Controls";
+import { ConceptSection, DimensionsSection, EmployeesField, OfficeSection, OpeningsSection } from "./Controls";
+import { EnergySection } from "./EnergySection";
+import { LocationMap } from "./LocationMap";
 import { MaterialNavigation, MaterialSections } from "./MaterialSections";
 import { IconArrow, IconBuild, IconEye } from "./icons";
 import { PriceBreakdown, PriceHeadline } from "./PriceCard";
@@ -32,11 +34,13 @@ function Header() {
   );
 }
 
+const MATERIALS_STEP = CONFIG_STEPS.findIndex((s) => s.section === "materials");
+
 function StepNavigation() {
   const step = useUiStore((s) => s.step);
   const setStep = useUiStore((s) => s.setStep);
   return (
-    <nav className="step-navigation" data-compact={step === 4} aria-label="Kroky konfigurace">
+    <nav className="step-navigation" data-compact={step === MATERIALS_STEP} aria-label="Kroky konfigurace">
       {CONFIG_STEPS.map((item, i) => (
         <button key={item.section} type="button" aria-label={`${i + 1}. ${item.label}`} aria-current={step === i ? "step" : undefined} onClick={() => setStep(i)}>
           <span className="step-number">{i + 1}</span><span>{item.label}</span>
@@ -55,10 +59,11 @@ function BuildPanel({ price }: { price: ReturnType<typeof usePrice> }) {
   const previousStep = useRef(step);
   const previousSection = useRef<string | null>(null);
   const active = CONFIG_STEPS[step]!;
+  const isMaterials = active.section === "materials";
   const equipmentSection = useUiStore((s) => s.openSection);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
-    if (step === 4 && previousStep.current === 4 && previousSection.current !== equipmentSection && window.matchMedia("(max-width: 1023px)").matches) {
+    if (step === MATERIALS_STEP && previousStep.current === MATERIALS_STEP && previousSection.current !== equipmentSection && window.matchMedia("(max-width: 1023px)").matches) {
       const content = scrollRef.current;
       const navigation = content?.previousElementSibling;
       if (content && navigation instanceof HTMLElement && navigation.classList.contains("equipment-navigation")) {
@@ -72,17 +77,29 @@ function BuildPanel({ price }: { price: ReturnType<typeof usePrice> }) {
   }, [step, equipmentSection]);
   return (
     <>
-      <div className={`panel-intro${step === 4 ? " equipment-intro" : ""}`}><h1>Vaše nová hala.</h1>{step !== 4 && <p>Od první představy k vlastnímu prostoru.</p>}</div>
+      <div className={`panel-intro${isMaterials ? " equipment-intro" : ""}`}><h1>Vaše nová hala.</h1>{!isMaterials && <p>Od první představy k vlastnímu prostoru.</p>}</div>
       <StepNavigation />
-      {step === 4 && <MaterialNavigation />}
+      {isMaterials && <MaterialNavigation />}
       <div className="panel-scroll" ref={scrollRef}>
-        <div className={`step-content${step === 4 ? " equipment-content" : ""}`} key={step}>
-          {step !== 4 && <div className="step-heading"><p className="step-counter">Krok {step + 1} z {CONFIG_STEPS.length}</p><h2 ref={headingRef} tabIndex={-1}>{active.title}</h2><p>{active.description}</p></div>}
-          {step === 0 && <ConceptSection embedded />}
-          {step === 1 && <DimensionsSection embedded />}
-          {step === 2 && <OpeningsSection embedded />}
-          {step === 3 && <OfficeSection embedded />}
-          {step === 4 && <MaterialSections />}
+        <div className={`step-content${isMaterials ? " equipment-content" : ""}`} key={step}>
+          {!isMaterials && <div className="step-heading"><p className="step-counter">Krok {step + 1} z {CONFIG_STEPS.length}</p><h2 ref={headingRef} tabIndex={-1}>{active.title}</h2><p>{active.description}</p></div>}
+          {active.section === "location" && <>
+            <ConceptSection embedded />
+            <h3 className="hall-subheading">Místo stavby</h3>
+            <LocationMap />
+            <h3 className="hall-subheading">Klient</h3>
+            <EmployeesField />
+          </>}
+          {active.section === "hall" && <>
+            <h3 className="hall-subheading">Rozměry a tvar</h3>
+            <DimensionsSection embedded />
+            <h3 className="hall-subheading">Nakládací doky a vrata</h3>
+            <OpeningsSection embedded />
+            <h3 className="hall-subheading">Kanceláře</h3>
+            <OfficeSection embedded />
+          </>}
+          {isMaterials && <MaterialSections />}
+          {active.section === "energy" && <EnergySection />}
         </div>
       </div>
       <div className="panel-footer build-footer">
@@ -109,8 +126,8 @@ function PreviewPanel({ price }: { price: ReturnType<typeof usePrice> }) {
   );
 }
 
-/** Krok "Zázemí": kamera ukáže čelní část s okny, vstupem a parkovištěm i před zapnutím administrativy. */
-const OFFICE_STEP = CONFIG_STEPS.findIndex((s) => s.section === "office");
+/** Krok Hala: po zapnutí administrativy kamera ukáže čelní část s okny, vstupem a parkovištěm. */
+const HALL_STEP = CONFIG_STEPS.findIndex((s) => s.section === "hall");
 
 function useOfficeFocus() {
   const step = useUiStore((s) => s.step);
@@ -119,8 +136,7 @@ function useOfficeFocus() {
   useEffect(() => {
     const before = previous.current;
     previous.current = { step, enabled };
-    if (step !== OFFICE_STEP) return;
-    if (before && before.step === OFFICE_STEP && before.enabled === enabled) return; // už tu jsme: kamera zůstane, kde ji uživatel nechal
+    if (step !== HALL_STEP || !enabled || !before || before.step !== HALL_STEP || before.enabled) return;
     const ui = useUiStore.getState();
     ui.setRoofHidden(false);
     ui.setRoofExploded(false);
@@ -137,7 +153,7 @@ function Shell() {
     <div className="showroom-shell">
       <Header />
       <main className="workspace" data-mode={mode}>
-        <section className="stage" aria-label="3D náhled haly"><Viewport /></section>
+        <section className="stage" aria-label="3D náhled haly"><Viewport price={price.state} /></section>
         <div className="panel" role="region" aria-label={mode === "build" ? "Konfigurace" : "Náhled a souhrn"}>
           {mode === "build" ? <BuildPanel price={price} /> : <PreviewPanel price={price} />}
         </div>

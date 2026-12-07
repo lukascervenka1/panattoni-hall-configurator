@@ -31,16 +31,20 @@ describe("množství pro přednastavenou logistickou halu (ruční výpočet)", 
     expect(q.totalFloorAreaM2).toBe(12_600); // jedno podlaží administrativy = žádná plocha navíc
   });
 
-  it("okna: 16 na přední a 4 na boční fasádě, 1,5 × 1,5 m", () => {
-    expect(q.windowCount).toBe(20);
-    expect(q.windowAreaM2).toBe(45);
+  // Pásová okna 1,5 × 1,5 m po 1,6 m, pás se dělí u sloupů (odstup 0,55 m). Administrativa 600 m² = 50 × 12 m.
+  // Čelo: sloupy v u = 0,8 / 11,54 / 23,08 / 34,62 / 46,15 m → 4 pole po 11,54 m (využitelných 10,44 m → 6 oken)
+  // a krajní pole 46,15–50 m (využitelných 2,75 m → 1 okno) = 25. Bok: 72–83,2 m do sloupu (10,1 m → 6 oken) = 6.
+  it("okna: pásová, 25 na přední a 6 na boční fasádě, 1,5 × 1,5 m", () => {
+    expect(q.officeWindowCount).toBe(31);
+    expect(q.windowCount).toBe(31);
+    expect(q.windowAreaM2).toBe(31 * 2.25);
   });
 
   it("čistá plocha fasády = hrubá − vrata − okna (každý otvor jednou)", () => {
     expect(q.grossFacadeAreaM2).toBe(5_616);
-    expect(q.openingsAreaM2).toBe(14 * 9 + 2 * 20 + 45);
-    expect(q.netFacadeAreaM2).toBe(5_616 - 211);
-    expect(q.openingCount).toBe(14 + 2 + 20);
+    expect(q.openingsAreaM2).toBe(14 * 9 + 2 * 20 + 31 * 2.25);
+    expect(q.netFacadeAreaM2).toBe(5_616 - 235.75);
+    expect(q.openingCount).toBe(14 + 2 + 31);
   });
 
   it("světlíky: 5 % v zóně doků 24 m, jinde 2 %; střecha je bez světlíků", () => {
@@ -56,7 +60,8 @@ describe("administrativa", () => {
     expect(q.officeFloorAreaM2).toBe(800);
     expect(q.footprintAreaM2).toBe(96 * 60);
     expect(q.totalFloorAreaM2).toBe(96 * 60 + 400);
-    expect(q.windowCount).toBe(2 * (Math.floor(400 / 12 / 3) + 4));
+    // Čelo 33,3 m se sloupy v u = 0,8 / 12 / 24 m: 6 + 6 + 5 oken, bok do sloupu v 59,2 m: 6 oken; dvě podlaží.
+    expect(q.windowCount).toBe(2 * (17 + 6));
   });
 
   it("vypnutá administrativa nemá okna ani plochu", () => {

@@ -38,7 +38,7 @@ Množství se zaokrouhluje na 0,01, počty jsou celá čísla.
 
 - Doky 3 × 3 m, práh 1,2 m, nejmenší osová rozteč 4,5 m (preferovaná 6 m), krajní rezerva 6 m. Kapacita = `floor((L - 12 - 3) / 4,5) + 1`.
 - Vjezdová vrata 4 × 5 m, rozteč nejméně 6,5 m (preferovaná 9 m), krajní rezerva 6 m.
-- Okna 1,5 × 1,5 m po 3 m, parapet 0,9 m nad podlahou podlaží. Na přední fasádě `floor(šířka_administrativy / 3)` a na boční 4 okna na podlaží.
+- Okna administrativy jsou pásová (od 2026-12-02, podle fotografií administrativy Ostrov North): 1,5 × 1,5 m po 1,6 m (sloupek 0,1 m), parapet 0,9 m nad podlahou podlaží. Pás na přední a boční fasádě se dělí u sloupů konstrukce (odstup 0,55 m); v každém poli stojí `floor((využitelná délka − 1,5) / 1,6) + 1` oken, vycentrovaně (`ribbonCenters`). Logistická hala s 600 m² administrativy má 31 oken (dřív 20 po 3 m), tedy 69,75 m² místo 45 m²; o tolik se zvětší položka oken a zmenší čistá plocha fasády.
 - Skupiny se rozmísťují souměrně kolem středu fasády.
 
 ## Administrativa

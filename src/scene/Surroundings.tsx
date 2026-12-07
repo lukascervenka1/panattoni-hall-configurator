@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -65,7 +66,7 @@ function useGeometry(build: () => THREE.BufferGeometry) {
  * Ilustrativní okolí: komunikace, příjezd, manipulační plocha, parkování, chodník, zeleň, osvětlení, kamiony a lidé.
  * Vše má pevné rozměry a rozmístění vychází z čisté funkce layoutSurroundings (nikdy uvnitř budovy).
  */
-export function Surroundings({
+function SurroundingsView({
   layout,
   slabLayout,
   night,
@@ -145,11 +146,12 @@ export function Surroundings({
       <Ground rect={driveway} y={0.05} map={textures.asphalt} color="#565b62" tileW={TILE.asphalt} tileD={TILE.asphalt} />
       <Ground rect={road} y={0.05} map={textures.asphalt} color="#737e80" tileW={TILE.asphalt} tileD={TILE.asphalt} />
       {serviceEnabled && <Ground rect={slabLayout.serviceRoad} y={0.05} map={textures.asphalt} color="#858e8d" tileW={TILE.asphalt} tileD={TILE.asphalt} />}
-      <RoadMarkings layout={slabLayout} road={road} night={night} serviceEnabled={serviceEnabled} />
+      <RoadMarkings layout={slabLayout} road={road} night={night} serviceEnabled={serviceEnabled} walkway />
       {yard && <Ground rect={yard} y={0.05} map={textures.concrete} color="#9a9ea4" roughness={0.85} tileW={TILE.concrete} tileD={TILE.concrete} />}
       <Ground rect={path} y={0.09} map={textures.concrete} color="#b4b8bd" roughness={0.8} tileW={3} tileD={3} />
       <Ground rect={patio} y={0.07} map={textures.concrete} color="#c3bfb6" roughness={0.85} tileW={3} tileD={3} />
       <Ground rect={sidewalk} y={0.09} map={textures.concrete} color="#b4b8bd" roughness={0.8} tileW={3} tileD={3} />
+      {slabLayout.sideWalks.map((rect, i) => <Ground key={`walk-${i}`} rect={rect} y={0.09} map={textures.concrete} color="#b4b8bd" roughness={0.8} tileW={3} tileD={3} />)}
       </group>
 
       <ParkedCars cars={cars} reveal={env} night={night} />
@@ -216,3 +218,6 @@ export function Surroundings({
     </group>
   );
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const Surroundings = memo(SurroundingsView, propsEqualBySite);

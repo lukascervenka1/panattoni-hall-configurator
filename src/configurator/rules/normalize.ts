@@ -67,6 +67,10 @@ export function normalizeConfig(config: HallConfig, catalog: ConfigCatalog): Hal
     dm.notchWidthM = 0;
   }
 
+  next.energy.carChargers = dim("car_chargers", Math.round(next.energy.carChargers), HARD_LIMITS.count);
+  next.energy.truckChargers = dim("truck_chargers", Math.round(next.energy.truckChargers), HARD_LIMITS.count);
+  next.site.employees = dim("employees", Math.round(next.site.employees), HARD_LIMITS.employees);
+
   next.openings.dockCount = Math.max(0, Math.min(maxDockCount(next.dimensions), Math.round(next.openings.dockCount)));
   next.openings.driveInCount = Math.max(0, Math.min(maxDriveInCount(next.dimensions), Math.round(next.openings.driveInCount)));
 

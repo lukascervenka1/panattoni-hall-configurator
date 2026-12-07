@@ -14,3 +14,6 @@ playwright-report
 .claude/vendor
 .claude/settings.local.json
 Brand manual Panattoni.pdf
+
+# Generovaný worker MapLibre (scripts/copy-maplibre-worker.mjs)
+public/vendor/maplibre/

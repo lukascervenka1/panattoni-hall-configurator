@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, type MutableRefObject } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useMemo, type MutableRefObject } from "react";
 import type { HallConfig } from "@/configurator/schema/config";
 import { Instanced } from "./Instanced";
 import { layoutOfficeFurniture, type FurnitureFinish } from "./officeFurniture";
@@ -9,7 +10,7 @@ const FINISHES: Record<FurnitureFinish, string> = {
   storage: "#e7e9e3", paper: "#f6f5ef", pots: "#bfc5ba", leaves: "#81927b", carpet: "#adb7b5",
 };
 
-export function OfficeFurniture({ config, reveal }: { config: HallConfig; reveal: MutableRefObject<number> }) {
+function OfficeFurnitureView({ config, reveal }: { config: HallConfig; reveal: MutableRefObject<number> }) {
   const key = JSON.stringify([config.dimensions, config.office]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const furniture = useMemo(() => layoutOfficeFurniture(config), [key]);
@@ -19,3 +20,6 @@ export function OfficeFurniture({ config, reveal }: { config: HallConfig; reveal
     </Instanced>
   )}</group>;
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const OfficeFurniture = memo(OfficeFurnitureView, propsEqualBySite);

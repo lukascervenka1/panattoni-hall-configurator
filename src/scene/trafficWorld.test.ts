@@ -52,7 +52,7 @@ describe("společné řízení dopravy", () => {
       for (const op of world.operations) {
         const p = world.pose(`gate-${op.id}`);
         if (p.visible && Math.abs(p.x - config.dimensions.lengthM / 2) < 2.5) {
-          expect(gateCycle(world.time(`gate-${op.id}`), Number(op.id.split("-").at(-1)) - 1).open).toBe(1);
+          expect(gateCycle(op, world.time(`gate-${op.id}`)).open).toBe(1);
         }
       }
     }

@@ -1,6 +1,6 @@
 /** Lane markings use the same metre coordinates as the traffic routes, including open access mouths. */
 import type { InstanceItem } from "./Instanced";
-import type { Rect, SurroundingsLayout } from "./layout";
+import { YARD_WALKWAY, type Rect, type SurroundingsLayout } from "./layout";
 import { accessLanes, lanes } from "./traffic";
 
 export function layoutRoadMarkings(site: SurroundingsLayout, road: Rect, serviceEnabled = true): InstanceItem[] {
@@ -52,4 +52,31 @@ export function layoutRoadMarkings(site: SurroundingsLayout, road: Rect, service
     line(stall.x, stall.z + (stall.z < stall.aisleZ ? -2.55 : 2.55), 2.6, 0.08);
   }
   return items;
+}
+
+export { YARD_WALKWAY };
+
+/**
+ * Červené přechody pro pěší: jen kde pěší trasa vede po ploše pro vozidla a na obou koncích navazuje na chodník
+ * (`site.sideWalks`). Přes manipulační plochu mezi levým a pravým chodníkem a přes křižovatku obslužné komunikace
+ * u zadního rohu haly. Bez doků (bez manipulační plochy) se nekreslí nic.
+ */
+export function layoutYardWalkways(site: SurroundingsLayout): { red: InstanceItem[]; white: InstanceItem[] } {
+  const red: InstanceItem[] = [];
+  const white: InstanceItem[] = [];
+  const [left, right] = site.sideWalks;
+  // Bez doků levý chodník končí u fasády: manipulační plocha není, přechod se nekreslí.
+  if (!left || !right || left.z0 >= site.apron.z1) return { red, white };
+  const y = 0.059;
+  const w = YARD_WALKWAY.widthM;
+  const z = site.apron.z1 - YARD_WALKWAY.offsetFromFacadeM;
+  // přes manipulační plochu: od levého chodníku (x = left.x1) až pod pravý chodník
+  red.push({ x: (left.x1 + right.x1) / 2, y, z, sx: right.x1 - left.x1, sy: 0.008, sz: w });
+  // přes křižovatku obslužné komunikace: od přechodu k začátku pravého chodníku u zadního rohu haly
+  const z0 = z + w / 2;
+  red.push({ x: (right.x0 + right.x1) / 2, y, z: (z0 + right.z0) / 2, sx: right.x1 - right.x0, sy: 0.008, sz: right.z0 - z0 });
+  // bílá přerušovaná čára jízdního pruhu na vnější straně přechodu
+  const lz = z - w / 2 - 0.9;
+  for (let x = left.x1; x + YARD_WALKWAY.dashM <= site.apron.x1; x += YARD_WALKWAY.dashM + YARD_WALKWAY.gapM) white.push({ x: x + YARD_WALKWAY.dashM / 2, y, z: lz, sx: YARD_WALKWAY.dashM, sy: 0.008, sz: 0.14 });
+  return { red, white };
 }

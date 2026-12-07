@@ -6,7 +6,7 @@ Neblokující nejasnosti jsou vyřešeny konzervativně. Před produkcí je tře
 
 - **Seed:** `Panattoni-Materials-Configurator.html` (8 kategorií, 31 variant, 12 fotek). Ceny, GWP, U-hodnoty, požární třídy a odkazy na EPD jsou převzaty beze změny; texty přeloženy do češtiny (`src/catalog/demo/cs-texts.ts`).
 - **Význam cen:** ve zdroji odhad za m² nebo kus. Zobrazeno výslovně jako *orientační cena realizace, EUR bez DPH, nezávazná, DEMO*. Žádný nájem ani prodej, žádná měsíční cena, žádná DPH (zdrojový výpočet "navýšení nájmu" a "offset" nebyl převzat).
-- **GWP a EPD:** uloženy ve volbách jako technický detail (zobrazí se v M2 u materiálu). Celkové emise stavby, kompenzace a tvrzení o úsporách nejsou součástí MVP.
+- **GWP a EPD:** uloženy ve volbách jako technický detail. Od verze 2 (2026-11-30) panel KPI ukazuje emise z materiálů A1–A3 na m² zastavěné plochy: Σ GWP × množství (stejná měrná jednotka jako cena) + paušál nekonfigurovaných částí 73,6 kg CO₂e/m² z LCA referenční haly v Ostrově nad Ohří, stejně jako zdrojové HTML. Kompenzace a tvrzení o úsporách dál nejsou součástí. Nájem, energie a emise z provozu čekají na data a nevymýšlejí se.
 - **Neúplný ceník:** zdroj nepokrývá zakládání, TZB, vnitřní příčky a vestavbu, zpevněné plochy ani zbylé otvory. Proto je celková cena vždy označena jako dílčí součet a ukazuje, co nezahrnuje.
 - **Fotky:** pocházejí od výrobců (Ruukki, Kingspan, Hörmann a další). Před veřejným použitím je nutné ověřit licence.
 - **Označení "Standard PNT":** převzato ze zdroje jako výchozí volba kategorie, není to potvrzený standard.

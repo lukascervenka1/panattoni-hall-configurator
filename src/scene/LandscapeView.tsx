@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -20,7 +21,7 @@ function hash(a: number, b: number) {
  * Krajina za plotem: pole (pšenice, zelená plodina, orba, řepka, louka), meze se stromy, vzdálené kopce a mraky.
  * Ilustrativní, nejde o skutečné okolí. Pole jsou slité podle plodiny do jedné sítě (5 draw callů).
  */
-export function Landscape({ land, hedges, forest, night, textures, live }: { land: LandscapeLayout; hedges: LandscapeLayout["hedges"]; forest: LandscapeLayout["forest"]; night: boolean; textures: LandscapeTextures; live: boolean }) {
+function LandscapeView({ land, hedges, forest, night, textures, live }: { land: LandscapeLayout; hedges: LandscapeLayout["hedges"]; forest: LandscapeLayout["forest"]; night: boolean; textures: LandscapeTextures; live: boolean }) {
   const crown = useMemo(() => buildCrownGeometry(), []);
   useEffect(() => () => crown.dispose(), [crown]);
 
@@ -135,3 +136,6 @@ function Clouds({ texture, live }: { texture: THREE.Texture; live: boolean }) {
     </group>
   );
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const Landscape = memo(LandscapeView, propsEqualBySite);

@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { TruckBranding } from "./TruckBranding";
@@ -16,7 +17,7 @@ import { buildParts, disposeParts } from "./vehicleGeometry";
  * Poloha každého vozidla je čistou funkcí času (traffic.ts); zde se jen přepisují transformace skupin
  * (žádné překreslování Reactu). Při `live = false` (úspora pohybu) stojí vozidla na pevných místech.
  */
-export function Traffic({ vehicles, night, live, ready, minimalist = false, bounds }: { vehicles: Vehicle[]; night: boolean; live: boolean; ready: MutableRefObject<number>; minimalist?: boolean; bounds?: Rect }) {
+function TrafficView({ vehicles, night, live, ready, minimalist = false, bounds }: { vehicles: Vehicle[]; night: boolean; live: boolean; ready: MutableRefObject<number>; minimalist?: boolean; bounds?: Rect }) {
   const world = useTrafficWorld();
   const clipPlanes = useMemo(() => bounds ? [new THREE.Plane(new THREE.Vector3(1, 0, 0), -bounds.x0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), bounds.x1)] : [], [bounds]);
   const invalidate = useThree((s) => s.invalidate);
@@ -86,3 +87,6 @@ export function Traffic({ vehicles, night, live, ready, minimalist = false, boun
     </group>
   );
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const Traffic = memo(TrafficView, propsEqualBySite);

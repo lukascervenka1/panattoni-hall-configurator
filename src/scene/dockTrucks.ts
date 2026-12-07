@@ -7,7 +7,7 @@
  * Ilustrace provozu, ne dopravní návrh ani harmonogram nakládky. Vše je deterministické.
  */
 import type { SurroundingsLayout } from "./layout";
-import { accessLanes, lanes, makePath, poseAt, type Path } from "./traffic";
+import { accessLanes, driveProfile, lanes, makePath, poseAt, profileAt, type DriveProfile, type Path } from "./traffic";
 
 export const DOCK_TRUCK = {
   /** Poloviční délka a šířka tělesa soupravy (návěs + tahač). */
@@ -20,12 +20,11 @@ export const DOCK_TRUCK = {
   inLaneM: 15,
   /** Nejmenší osová vzdálenost dvou kamionů u doků. */
   minSpacingM: 12,
-  /** Cestovní rychlosti (m/s), délka brzdění před dokem a rozjezdu po odjezdu (m). */
-  approachSpeed: 13,
+  /** Cestovní rychlost na silnici a v areálu, couvání (m/s); boční zrychlení v zatáčce (m/s²). */
+  roadSpeed: 12,
+  yardSpeed: 6,
   reverseSpeed: 1.7,
-  exitSpeed: 13,
-  brakeM: 25,
-  accelM: 20,
+  lateral: 1.2,
   roadReachM: 45,
 } as const;
 
@@ -37,6 +36,9 @@ export interface DockTruck {
   inPath: Path;
   reversePath: Path;
   outPath: Path;
+  inProfile: DriveProfile;
+  revProfile: DriveProfile;
+  outProfile: DriveProfile;
   tIn: number;
   tRev: number;
   tOut: number;
@@ -82,7 +84,12 @@ export function buildDockTrucks(layout: SurroundingsLayout, widthM: number, dock
     const inPath = makePath([[xIn + reach, lane.west], [xIn, lane.west], [xIn, zIn], [startX, zIn]], 6);
     const reversePath = makePath([[startX, zIn], [anchor.x, zIn], [anchor.x, dockZ]], 6);
     const outPath = makePath([[anchor.x, dockZ], [anchor.x, zOut], [xOut, zOut], [xOut, lane.east], [xOut + reach, lane.east]], 6);
-    return { i, anchor, inPath, reversePath, outPath, tIn: (inPath.length + DOCK_TRUCK.brakeM) / DOCK_TRUCK.approachSpeed, tRev: reversePath.length / DOCK_TRUCK.reverseSpeed, tOut: (outPath.length + DOCK_TRUCK.accelM) / DOCK_TRUCK.exitSpeed };
+    // Na silnici cestovní rychlostí, v areálu pomaleji, v zatáčkách podle poloměru (souprava zatáčí klidně).
+    const yard = (_x: number, z: number) => (z < road.z0 - 0.5 ? DOCK_TRUCK.yardSpeed : DOCK_TRUCK.roadSpeed);
+    const inProfile = driveProfile(inPath, { cruise: DOCK_TRUCK.roadSpeed, start: DOCK_TRUCK.roadSpeed, end: 0, lateral: DOCK_TRUCK.lateral, cap: yard, decel: 1.5 });
+    const revProfile = driveProfile(reversePath, { cruise: DOCK_TRUCK.reverseSpeed, accel: 0.5, decel: 0.5, lateral: DOCK_TRUCK.lateral });
+    const outProfile = driveProfile(outPath, { cruise: DOCK_TRUCK.roadSpeed, start: 0, end: DOCK_TRUCK.roadSpeed, lateral: DOCK_TRUCK.lateral, cap: yard, accel: 1.2 });
+    return { i, anchor, inPath, reversePath, outPath, inProfile, revProfile, outProfile, tIn: inProfile.duration, tRev: revProfile.duration, tOut: outProfile.duration };
   });
   const n = base.length;
   if (n === 0) return [];
@@ -99,6 +106,9 @@ export function buildDockTrucks(layout: SurroundingsLayout, widthM: number, dock
       inPath: b.inPath,
       reversePath: b.reversePath,
       outPath: b.outPath,
+      inProfile: b.inProfile,
+      revProfile: b.revProfile,
+      outProfile: b.outProfile,
       tIn: b.tIn,
       tRev: b.tRev,
       tOut: b.tOut,
@@ -111,25 +121,13 @@ export function buildDockTrucks(layout: SurroundingsLayout, widthM: number, dock
   });
 }
 
-/** Jízda stálou rychlostí `v`, na posledních `brake` metrech plynulé zastavení; vrací ujetou dráhu v čase `u`. */
-function cruiseThenBrake(length: number, v: number, brake: number, u: number): number {
-  const cruise = Math.max(0, length - brake);
-  const tc = cruise / v;
-  if (u <= tc) return v * u;
-  const d = Math.min(u - tc, (2 * brake) / v);
-  const a = (v * v) / (2 * brake);
-  return Math.min(length, cruise + v * d - 0.5 * a * d * d);
-}
-
-/** Rozjezd na `v` během `accel` metrů a pak stálá rychlost; vrací ujetou dráhu v čase `u`. */
-function accelThenCruise(v: number, accel: number, u: number): number {
-  const ta = (2 * accel) / v;
-  if (u <= ta) return 0.5 * (v / ta) * u * u;
-  return accel + v * (u - ta);
-}
-
 export function dockTruckCycle(v: DockTruck): number {
   return v.cycle;
+}
+
+function along(path: Path, s: number, reversing: boolean): DockTruckPose {
+  const p = poseAt(path, s);
+  return { visible: true, x: p.x, z: p.z, rotY: reversing ? p.heading + Math.PI : p.heading, moving: true, reversing };
 }
 
 /** `live = false` (úspora pohybu): všechny kamiony stojí u svých doků. */
@@ -137,21 +135,10 @@ export function dockTruckPose(v: DockTruck, t: number, live = true): DockTruckPo
   const docked: DockTruckPose = { visible: true, x: v.dockX, z: v.dockZ, rotY: Math.PI, moving: false, reversing: false };
   if (!live) return docked;
   const u = ((((t + v.clockOffset - v.arriveAt) % v.cycle) + v.cycle) % v.cycle);
-  if (u < v.tIn) {
-    const p = poseAt(v.inPath, cruiseThenBrake(v.inPath.length, DOCK_TRUCK.approachSpeed, DOCK_TRUCK.brakeM, u)); // brzdí před dokem
-    return { visible: true, x: p.x, z: p.z, rotY: p.heading, moving: true, reversing: false };
-  }
-  if (u < v.tIn + v.tRev) {
-    const k = (u - v.tIn) / v.tRev;
-    const e = k * k * (3 - 2 * k);
-    const p = poseAt(v.reversePath, v.reversePath.length * e);
-    // Couvá: kabina míří opačně, než se souprava pohybuje.
-    return { visible: true, x: p.x, z: p.z, rotY: p.heading + Math.PI, moving: true, reversing: true };
-  }
+  if (u < v.tIn) return along(v.inPath, profileAt(v.inProfile, u), false);
+  // Couvá: kabina míří opačně, než se souprava pohybuje.
+  if (u < v.tIn + v.tRev) return along(v.reversePath, profileAt(v.revProfile, u - v.tIn), true);
   if (u < v.departAfter) return docked;
-  if (u < v.departAfter + v.tOut) {
-    const p = poseAt(v.outPath, accelThenCruise(DOCK_TRUCK.exitSpeed, DOCK_TRUCK.accelM, u - v.departAfter)); // rozjíždí se
-    return { visible: true, x: p.x, z: p.z, rotY: p.heading, moving: true, reversing: false };
-  }
+  if (u < v.departAfter + v.tOut) return along(v.outPath, profileAt(v.outProfile, u - v.departAfter), false);
   return { visible: false, x: 0, z: 0, rotY: 0, moving: false, reversing: false };
 }

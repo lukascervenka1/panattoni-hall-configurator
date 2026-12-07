@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Instanced, type InstanceItem } from "./Instanced";
@@ -33,7 +34,7 @@ function atBench(bench: ParkBench, x: number, y: number, z: number, sx: number, 
 }
 
 /** Simple matte water, faceted trees and shared furniture meshes. No extra render loop or reflection pass. */
-export function PocketPark({ layout, night, build, includePatio }: { layout: SurroundingsLayout; night: boolean; build: BuildAnim; includePatio: boolean }) {
+function PocketParkView({ layout, night, build, includePatio }: { layout: SurroundingsLayout; night: boolean; build: BuildAnim; includePatio: boolean }) {
   const group = useRef<THREE.Group>(null);
   const park = useMemo(() => layoutPocketPark(layout), [layout]);
   const treeGeometry = useMemo(() => ({ crown: buildParkCrown(), trunk: buildParkTrunk() }), []);
@@ -103,3 +104,6 @@ export function PocketPark({ layout, night, build, includePatio }: { layout: Sur
     <ParkAmenities layout={layout} night={night} build={build} />
   </group>;
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const PocketPark = memo(PocketParkView, propsEqualBySite);

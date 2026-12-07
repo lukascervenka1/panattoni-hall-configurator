@@ -98,9 +98,9 @@ Stání vynechávají celý průjezd v obou řadách s boční rezervou; parkova
 
 Ve studiovém režimu je zadní manipulační plocha podmíněna alespoň jedním dokem; boční propojení s komunikací alespoň jedním dokem nebo vjezdovými vraty. Na skutečné pozice otvorů navazuje omezená ukázka provozu: nejvýše šest kamionů u doků a tři dodávky projíždějící vraty. U až tří doků je minimalistická animace manipulace s paletou. Kamiony respektují hloubku externího dock house.
 
-Dodávky přijíždějí boční obslužnou komunikací, vrata se před průjezdem otevřou, vozidlo zajede dovnitř a po prodlevě vycouvá stejnou trasou. Rolety i vozidla čtou společný čas v build.operationTime; pozastavení provozu a systémové omezení pohybu zastaví oba současně. Úvodní stavba drží provoz skrytý až do dokončení okolí. Při odstranění otvorů zmizí odpovídající ukázka provozu.
+Dodávky přijedou po silnici, odbočí vpravo na boční obslužnou komunikaci, vrata se před průjezdem otevřou, vozidlo zajede dovnitř a po prodlevě vycouvá obloukem (poloměr 5,5 m) přímo do odjezdového pruhu, takže míří k silnici a nikde se neotáčí na místě. Pak odbočí na silnici a odjede. Rolety i vozidla čtou společný čas v build.operationTime; pozastavení provozu a systémové omezení pohybu zastaví oba současně. Úvodní stavba drží provoz skrytý až do dokončení okolí. Při odstranění otvorů zmizí odpovídající ukázka provozu.
 
-Jde o názornou prezentaci činnosti, nikoli o ověřenou simulaci otáčení návěsu, dopravní kapacity nebo nakládacího cyklu. Testy ověřují vozidla mimo dokové prahy, včetně dock house, a průjezd obdélníkovou i L halou pouze při plně otevřených vratech.
+Jde o názornou prezentaci činnosti, nikoli o ověřenou simulaci otáčení návěsu, dopravní kapacity nebo nakládacího cyklu. Testy ověřují vozidla mimo dokové prahy, včetně dock house, a průjezd obdélníkovou i L halou pouze při plně otevřených vratech, celou karoserií uvnitř otvoru.
 
 ## Střecha a energie
 
@@ -141,7 +141,7 @@ Výchozí kamera nově vychází ze souvislého zadního ramene půdorysu, nikol
 
 Podle fotografií z papírového katalogu Panattoni:
 
-- **Okna administrativy:** tmavě modrý rám (`#0f1c3b`) v hluboké špaletě, dvě svislé tabule (pevná 62 % a otevíravá se vnitřním rámečkem), tmavší modré zasklení, vnější parapet. Rozměr okna (1,5 × 1,5 m) a rozteč zůstaly, aby se nezměnil počet ani plocha oken v množstvích a ceně.
+- **Okna administrativy:** pásová okna jako na administrativě Ostrov North: tenký tmavý rám v barvě `window.frameColor`, jedna tabule, okna těsně vedle sebe a kolem pásu každého podlaží tmavý panel, který u sloupů konstrukce tvoří plný dílec (`buildShell`). Zasklení je tmavší a víc odráží (`#566a80`). Okna fasádního pásu haly (prosvětlení) mají dál původní detail s hlubokou špaletou.
 - **Vstup do administrativy** (`entrance`, `OpeningKind`): prosklené dvoukřídlé dveře s nadsvětlíkem a svislými madly, tmavě modrá stříška na dvou stojkách a zábradlí po stranách nástupu. Stojí na čelní fasádě hned za koncem administrativy, mimo okna a sloupy. Je to ilustrativní prvek: do množství ani ceny nevstupuje (ruční výpočet množství v testech zůstává platný). Krok "Zázemí" i pohled kamery "Administrativa" ukazují širší, téměř čelní záběr všech oken, vstupu a parkoviště podle referenčního snímku. Kamera stojí za silnicí a jen 2,4 m nad atikou; cíl je posunutý o 5 m před fasádu, aby měl prostor i předpolí. Odstup odpovídá šířce administrativy, čelnímu ramenu půdorysu L a poměru stran plátna. Vstup do kroku funguje i s vypnutou administrativou; změny její velikosti zachovávají plynulé přerámování. Test projekce kontroluje okna, vstup a přední parkovací řadu u všech konceptů na úzkém i širokém plátně.
 - **Nakládací doky a vjezdová vrata:** modrá sekční vrata (standard `#27499a`, ASSA tmavší, externí nakládací dům světlejší modrá), černošedé zateplení a zárubně (`#2a2d32`) a tmavě modré tabulky s bílým číslem vrat nad každým otvorem (doky 1 až 40, vjezdová vrata S1 až S8, atlas čísel v `textures.ts`).
 - **Zábradlí u doků** (`layoutDockRailings`, `addRailing`): ocelové dvoumadlové zábradlí po obou stranách řady doků, 1,8 m před fasádou, úseky po 6 m s návratem k fasádě, nikdy před vraty. Ilustrace, do množství a ceny nevstupuje.
@@ -179,13 +179,15 @@ Podle fotografií z papírového katalogu Panattoni:
 
 ## Společné řízení dopravy a značení komunikací
 
-`trafficWorld.ts` propojuje běžný provoz, parkovací manévry, kamiony u doků i dodávky u vrat. `TrafficProvider` poskytuje stejný stav všem rendererům a vratům. Posuny hodin se schvalují v podkrocích nejvýše 1/30 s podle skutečně natočeného obdélníku celého vozidla včetně návěsu, zrcátek a odstupu. Testuje se průběh pohybu i krátký výhled dopředu. Projíždějící vozidla mají shodnou cestovní rychlost, při čekání se za sebe řadí. Vedlejší vjezdy používají rezervaci prostoru křižovatky a dávají přednost hlavní silnici; následovník ale nesmí blokovat odbočení vozidla před sebou.
+`trafficWorld.ts` propojuje běžný provoz, parkovací manévry, kamiony u doků i dodávky u vrat. `TrafficProvider` poskytuje stejný stav všem rendererům a vratům. Posuny hodin se schvalují v podkrocích nejvýše 1/30 s podle skutečně natočeného obdélníku celého vozidla včetně návěsu, zrcátek a odstupu. Testuje se průběh pohybu i krátký výhled dopředu. Projíždějící vozidla mají shodnou cestovní rychlost, při čekání se za sebe řadí a na křižovatky nečekají: zastaví je jen vozidlo přímo před nimi, nebo odbočující vozidlo, jehož dráha právě kříží jejich pruh (do křižovatky pak nevjedou, aby v ní neuvízla). Odbočující nebo vyjíždějící vozidlo vjede do místa, jen když se jeho předpokládaná dráha v příštích 6 s časově nestřetne s projíždějícím (stojící kolona se počítá tam, kde stojí); následovník nesmí blokovat odbočení vozidla před sebou a vyjíždějící dává přednost vozidlu, které po silnici přijíždí. Rezervovaná místa jsou vjezd na parkoviště, vjezd na obslužnou komunikaci a plocha před vjezdovými vraty; blízká místa se slučují (mezi dvěma místy se musí vejít celý kamion), jinak by se vozidla navzájem zablokovala. Místo uvolní i vozidlo, které v něm podle plánu jen stojí.
 
-Příjezd a odjezd mají oddělené pruhy na obou vjezdech. Parkovací manévry se střídají v jedné společné uličce a využívají vyhrazená volná stání se sousedními stáními bez odstavených aut. Dodávky používají vlastní příjezd, odjezd a krátké otočení v manipulačním prostoru, takže se nevracejí protisměrem po celé příjezdové trase. Vrata čtou jejich skutečný lokální čas a při čekání se nezavřou na vozidlo. Kamiony u doků zachovávají společný harmonogram: čekání jednoho zastaví čas celé dokové skupiny, aby nezačal další manévr na již obsazené ploše. Řízení neaktualizuje React state a při pozastavení provozu zůstává stát.
+Jízda: komunikace kolmé na silnici mají pravostranné pruhy (`accessLanes`). Rychlost po dráze určuje jízdní profil (`driveProfile`): cestovní rychlost, nižší limit v areálu, zpomalení podle křivosti zatáčky a plynulý rozjezd a brzdění. Natočení vozidla se bere z tečny dráhy, oblouky mají vzorek nejméně po 4°. Parkující auto vycouvá ze stání obloukem od výjezdu, takže pak rovnou jede vpřed.
+
+Příjezd a odjezd mají oddělené pruhy na obou vjezdech. Parkovací manévry se střídají v jedné společné uličce a využívají vyhrazená volná stání se sousedními stáními bez odstavených aut. Dodávky používají vlastní příjezd a odjezd (přijíždějí i odjíždějí po silnici) a couvají přímo do odjezdového pruhu. Vrata čtou jejich skutečný lokální čas a při čekání se nezavřou na vozidlo. Kamiony u doků zachovávají společný harmonogram: čekání jednoho zastaví čas celé dokové skupiny, aby nezačal další manévr na již obsazené ploše. Řízení neaktualizuje React state a při pozastavení provozu zůstává stát.
 
 `roadMarkings.ts` a `RoadMarkingsView.tsx` vytvářejí značení pro oba režimy ze stejných souřadnic jako trasy: přerušovanou osu, vodicí čáry s přerušením u vjezdů, směrové šipky a čáry přednosti na výjezdech. Značení stání vychází ze skutečně rozmístěných parkovacích míst, nikoli opakované textury přes vjezd. Všechny čáry a šipky se sdílejí v jedné instancované síti. Pokud nejsou zvoleny doky ani vrata, obslužná silnice a její značení se nezobrazují.
 
-`trafficWorld.test.ts` ověřuje společné kolize v šesti konfiguracích v obou režimech okolí, odstavená auta, otevření vrat při přejezdu fasády, souvislost pohybu, opakované přehrání, pozastavení a pokračování všech skupin během 800 s simulovaného provozu. Zvlášť kontroluje i vybočené rohy natočených vozidel. Jedná se o ilustrativní dopravní provoz, nikoli dopravně inženýrský návrh.
+`trafficWorld.test.ts` ověřuje společné kolize v šesti konfiguracích v obou režimech okolí, odstavená auta, otevření vrat při přejezdu fasády, souvislost pohybu, opakované přehrání, pozastavení a pokračování všech skupin během 800 s simulovaného provozu (bez trvalého vzájemného zablokování). Zvlášť kontroluje i vybočené rohy natočených vozidel. Jedná se o ilustrativní dopravní provoz, nikoli dopravně inženýrský návrh.
 
 ## Plastické označení haly Panattoni
 
@@ -221,3 +223,27 @@ Přední logo končí u pravého kraje čelní fasády se stejným odstupem, s j
 
 
 Obě rohová loga sdílejí společnou výškovou osu (`placeFacadeSigns`), i když je boční nápis menší. U nízké haly s vraty se při nedostatku prostoru hledá společné menší měřítko, aby žádné logo nemuselo změnit výšku samostatně nebo zasahovat do otvorů. Regresní test ověřuje i výšku kotev ve světových souřadnicích na obou orientovaných fasádách.
+
+## Energetika v areálu (verze 2)
+
+`EnergyView.tsx` a `layoutEnergy` v `layout.ts` rozmísťují prvky energetiky podle konfigurace:
+- **Tepelná čerpadla:** dvě venkovní jednotky u administrativy (bez ní u levého konce čelní fasády), jen pro zdroj tepla s TČ. CZT a plyn jsou uvnitř, jednotky zmizí.
+- **Nabíjení osobních aut:** stojany u čela parkovacích stání, nejdřív v řadě u haly a nejblíže vstupu do administrativy.
+- **Nabíjení nákladních aut:** stojany na vzdálenějším okraji manipulační plochy v ose doků, nejméně 12 m od sebe (bez doků rovnoměrně po ploše).
+- **Baterie:** kontejner 20 ft na betonové desce východně od obslužné komunikace, u zadní části haly; stromy se jeho místu vyhýbají.
+Stojany mají limetkový pruh z brand manuálu, kontejner navy pruh. Rozmístění je ilustrativní, ne návrh přípojek.
+
+## Podle fotografií z dronu (2026-12-02)
+
+Podklad: 39 fotografií jednoho parku Panattoni (exteriér z dronu i interiér), dodané uživatelem. Model se jim přiblížil takto:
+- **Fasáda a atika:** bez navy pásu pod atikou. Oplechování atiky a stříšek je světlý kov (`FLASHING` v `HallModel.tsx`), logo zůstává navy.
+- **Pás doků:** betonový sokl do výšky 4,6 m (`DOCK_PLINTH_TOP_M`), doky jsou v něm zapuštěné a začíná 1,5 m za krajními doky. Ostatní fasády mají nízký světlý betonový sokl.
+- **Vodítka kol:** dvě žluto-černá u každého doku, kolmo k fasádě (bez externích nakládacích domů).
+- **Pěší síť (situace a fotografie parku Ostrov North, upřesnění 2026-12-02):** chodníky z betonové dlažby s obrubníky u čela haly a podél levé a pravé fasády (`sideWalks`). Červeně je vyznačený jen přechod tam, kde trasa vede po ploše pro vozidla: přes manipulační plochu 27 m od fasády (za stojícími kamiony) a přes křižovatku obslužné komunikace u zadního rohu haly. Oba úseky na obou koncích navazují na chodník; bez doků se nekreslí (`layoutYardWalkways`, testy v `realism.test.ts`).
+- **Únikové dveře:** navy jednokřídlé dveře 1,1 × 2,15 m (dveře „De“ z půdorysu haly A Ostrov North) na čele a bočních fasádách, nejvýš po 45 m, mimo vrata, vstup, administrativu a rohy. Vždy vedou na chodník. Jsou jen detailem fasády (zvenku i zevnitř), do množství ani ceny nevstupují (`personnelDoors.ts`).
+- **Sprinklerová nádrž:** bílý válec 12 × 9 m s prstenci a čerpací stanice za obslužnou komunikací u zadního rohu haly (`sprinklerLayout`, `SprinklerTankView.tsx`). Stromy se místu vyhýbají.
+- **Střecha:** téměř bílá fólie a mléčné světlíky (dřív modré a průhledné). Počet a rozmístění světlíků se neměnily, plocha světlíků pro cenu se počítá podílem z půdorysu.
+- **Interiér:** světlejší betonové sloupy a vazníky, světlý podhled (jemná vlastní záře místo modrého stínu), řady lineárních LED po 6 m, červené potrubí sprinklerů po 3 m a žluté potrubí plynu u zadní stěny (`layoutCeilingPipes`). Sluneční paprsky ze světlíků jsou jen naznačené.
+
+Rozdíly, které zůstaly: světlíky na skutečných halách jsou hustší (řady po zhruba 10 m), uprostřed střechy vede tmavý dilatační pás a skutečné interiéry jsou při předání prázdné (regály v modelu ilustrují provoz).
+

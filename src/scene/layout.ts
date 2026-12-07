@@ -39,6 +39,26 @@ export const SITE = {
   exclusionMarginM: 1,
 } as const;
 
+/**
+ * Pěší trasa přes manipulační plochu: červeně vyznačený přechod 27 m od fasády (za stojícími kamiony) mezi
+ * chodníky u levé a pravé fasády. Červená je jen tam, kde trasa vede po ploše pro vozidla.
+ */
+export const YARD_WALKWAY = { offsetFromFacadeM: 27, widthM: 2, sideWalkM: 2, dashM: 2, gapM: 2 } as const;
+
+/** Obrubníky po delších okrajích pásů chodníku (nízké světlé hrany, aby byla pěší síť čitelná i z nadhledu). */
+export function sidewalkCurbs(rects: Rect[]): Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> {
+  const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [];
+  for (const r of rects) {
+    const alongX = r.x1 - r.x0 >= r.z1 - r.z0;
+    for (const edge of alongX ? [r.z0, r.z1] : [r.x0, r.x1]) {
+      out.push(alongX
+        ? { x: (r.x0 + r.x1) / 2, y: 0.1, z: edge, sx: r.x1 - r.x0, sy: 0.12, sz: 0.15 }
+        : { x: edge, y: 0.1, z: (r.z0 + r.z1) / 2, sx: 0.15, sy: 0.12, sz: r.z1 - r.z0 });
+    }
+  }
+  return out;
+}
+
 export const rectContains = (r: Rect, x: number, z: number, pad = 0) =>
   x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;
 
@@ -174,6 +194,11 @@ export interface SurroundingsLayout {
   /** Všechna parkovací stání; volná využívají přijíždějící auta (viz traffic.ts). */
   stalls: Stall[];
   sidewalk: Rect;
+  /**
+   * Chodníky z betonové dlažby podél levé a pravé fasády (fotografie a situace parku Ostrov North). Napojují se na
+   * chodník u čela haly a vedou k únikovým dveřím; u haly s doky končí u přechodu přes manipulační plochu.
+   */
+  sideWalks: Rect[];
   /** Zpevněný dvorek ve výřezu půdorysu L (jinak null). */
   yard: Rect | null;
   driveway: Rect;
@@ -218,6 +243,15 @@ export function layoutSurroundings(config: HallConfig): SurroundingsLayout {
   };
   const apron: Rect = { x0: -L / 2, x1: L / 2, z0: -W / 2 - SITE.apronDepthM, z1: -W / 2 };
   const sidewalk: Rect = { x0: -L / 2, x1: L / 2, z0: W / 2, z1: W / 2 + 2.6 };
+  // Boční chodníky: levý vede po trávě až k přechodu přes manipulační plochu, pravý podél fasády k zadnímu rohu
+  // (dál je křižovatka obslužné komunikace s manipulační plochou, tam pokračuje červený přechod).
+  const sw = YARD_WALKWAY.sideWalkM;
+  const walkZ = -W / 2 - YARD_WALKWAY.offsetFromFacadeM;
+  const leftEnd = config.openings.dockCount > 0 ? walkZ - YARD_WALKWAY.widthM / 2 : -W / 2;
+  const sideWalks: Rect[] = [
+    { x0: -L / 2 - sw, x1: -L / 2, z0: leftEnd, z1: sidewalk.z1 },
+    { x0: L / 2, x1: L / 2 + sw, z0: -W / 2, z1: sidewalk.z1 },
+  ];
   const notch = notchOf(config.dimensions);
   const yard: Rect | null = notch.nx > 0 && notch.nz > 0 ? { x0: L / 2 - notch.nx, x1: L / 2, z0: W / 2 - notch.nz, z1: W / 2 } : null;
   // Vlajky s logem u vjezdu: tři stožáry vlevo od příjezdu, uvnitř plotu.
@@ -292,6 +326,9 @@ export function layoutSurroundings(config: HallConfig): SurroundingsLayout {
     { rect: sidewalk, pad: 3 },
     { rect: serviceRoad, pad: 3 },
     { rect: { x0: guardhouse.x - 2, x1: guardhouse.x + 2, z0: guardhouse.z - 2, z1: guardhouse.z + 2 }, pad: 3 },
+    { rect: batteryPad(config), pad: 3 },
+    { rect: sprinklerLayout(config).bounds, pad: 3 },
+    ...sideWalks.map((rect) => ({ rect, pad: 2 })),
   ];
   const trees: TreePlacement[] = [];
   const STEP = 12;
@@ -341,7 +378,7 @@ export function layoutSurroundings(config: HallConfig): SurroundingsLayout {
   const fenceRect: Rect = { x0: plot.x0 + 4, x1: plot.x1 - 4, z0: plot.z0 + 4, z1: road.z0 - 4 };
   const fence = layoutFence(fenceRect, driveway);
 
-  return { plot, flags, path, patio, tables, bushes, apron, parking, parkingIslands, serviceRoad, road, cars, stalls, trucks, trees: trees.slice(0, 400), people, sidewalk, yard, driveway, fence, guardhouse, poles: poles.slice(0, 40) };
+  return { plot, flags, path, patio, tables, bushes, apron, parking, parkingIslands, serviceRoad, road, cars, stalls, trucks, trees: trees.slice(0, 400), people, sidewalk, sideWalks, yard, driveway, fence, guardhouse, poles: poles.slice(0, 40) };
 }
 
 /* ------------------------------------------------------------------ interiér */
@@ -731,18 +768,40 @@ export function layoutFloorMarkings(config: HallConfig, racks: RackSegment[]): F
 export function layoutCeilingLights(config: HallConfig): BoxItem[] {
   const { lengthM: L, widthM: W, clearHeightM: C } = config.dimensions;
   const out: BoxItem[] = [];
+  // Podle fotografií interiérů: dlouhá lineární svítidla v řadách po 6 m napříč halou.
   const nx = Math.max(1, Math.floor(L / 12));
-  const nz = Math.max(1, Math.floor(W / 12));
+  const nz = Math.max(1, Math.floor(W / 6));
   for (let i = 0; i < nx; i++) {
     for (let j = 0; j < nz; j++) {
       const x = -L / 2 + ((i + 0.5) * L) / nx;
       const z = -W / 2 + ((j + 0.5) * W) / nz;
-      if (pointInFootprint(config.dimensions, x, z, 3)) out.push({ x, y: C - 0.7, z, sx: 4.5, sy: 0.12, sz: 0.3 });
+      if (pointInFootprint(config.dimensions, x, z, 3)) out.push({ x, y: C - 0.7, z, sx: 8, sy: 0.1, sz: 0.22 });
     }
   }
   return out.slice(0, 600);
 }
 
+
+/**
+ * Rozvody pod stropem podle fotografií interiérů: červené potrubí sprinklerů podél haly po 3 m napříč
+ * a jedno žluté potrubí plynu u zadní stěny. Ilustrativní, ne návrh SHZ.
+ */
+export function layoutCeilingPipes(config: HallConfig): { sprinkler: BoxItem[]; gas: BoxItem[] } {
+  const { lengthM: L, widthM: W, clearHeightM: C } = config.dimensions;
+  const { nx, nz } = notchOf(config.dimensions);
+  const run = (z: number, y: number, size: number): BoxItem | null => {
+    const x0 = -L / 2 + 1;
+    const x1 = (nx > 0 && z > W / 2 - nz ? L / 2 - nx : L / 2) - 1;
+    return x1 - x0 > 2 ? { x: (x0 + x1) / 2, y, z, sx: x1 - x0, sy: size, sz: size } : null;
+  };
+  const sprinkler: BoxItem[] = [];
+  for (let z = -W / 2 + 3; z <= W / 2 - 3; z += 3) {
+    const pipe = run(z, C - 0.25, 0.08);
+    if (pipe) sprinkler.push(pipe);
+  }
+  const gas = [run(-W / 2 + 2, C - 0.6, 0.09)].filter((p): p is BoxItem => p !== null);
+  return { sprinkler: sprinkler.slice(0, 200), gas };
+}
 
 /* ------------------------------------------------------------------ oplocení */
 
@@ -851,33 +910,92 @@ export function layoutPv(config: HallConfig, share: number, panels: SkylightPane
   return free.slice(0, Math.min(1500, Math.round(free.length * share)));
 }
 
-/** Závěsné vytápění haly pod střechou: jednotky nebo sálavé panely po 24 m. Ilustrativní, bez výpočtu. */
-export function layoutHallHeating(config: HallConfig, kind: "std" | "warm_air" | "radiant"): BoxItem[] {
-  if (kind === "std") return [];
-  const { lengthM: L, widthM: W, clearHeightM: C } = config.dimensions;
-  const out: BoxItem[] = [];
-  const nx = Math.max(1, Math.floor(L / 24));
-  const nz = Math.max(1, Math.floor(W / 24));
-  for (let i = 0; i < nx; i++) {
-    for (let j = 0; j < nz; j++) {
-      const x = -L / 2 + ((i + 0.5) * L) / nx;
-      const z = -W / 2 + ((j + 0.5) * W) / nz;
-      if (!pointInFootprint(config.dimensions, x, z, 4)) continue;
-      if (kind === "warm_air") out.push({ x, y: C - 1.6, z: z + 3, sx: 1.4, sy: 0.9, sz: 1.4, color: 0xd9dde2 });
-      else out.push({ x, y: C - 2.2, z: z + 3, sx: 10, sy: 0.12, sz: 1.1, color: 0xcfd4da });
-    }
-  }
-  return out.slice(0, 400);
+/**
+ * Venkovní jednotky tepelných čerpadel (zdroj tepla TČ): u administrativy, bez ní u levého konce čelní fasády.
+ * Stojí na chodníku těsně u fasády, mimo vstup a parkoviště.
+ */
+export function layoutHeatPumps(config: HallConfig): PlacedThing[] {
+  const o = officeLayout(config);
+  const x0 = o ? o.x0 + 4 : -config.dimensions.lengthM / 2 + 4;
+  const z = config.dimensions.widthM / 2 + 1.4;
+  return [
+    { x: x0, z },
+    { x: x0 + 2, z },
+  ];
 }
 
-/** Venkovní jednotka tepelného čerpadla u administrativy (u přední fasády). */
-export function layoutOfficeHeatPump(config: HallConfig): PlacedThing[] {
-  const o = officeLayout(config);
-  if (!o) return [];
-  return [
-    { x: o.x0 + 4, z: config.dimensions.widthM / 2 + 1.4 },
-    { x: o.x0 + 6, z: config.dimensions.widthM / 2 + 1.4 },
-  ];
+/* ------------------------------------------------------------------ energetika (verze 2) */
+
+/** Rozměry prvků energetiky v metrech (ilustrativní, ne projekt). */
+export const ENERGY = {
+  carCharger: { widthM: 0.3, depthM: 0.22, heightM: 1.6, edgeM: 0.45 },
+  truckCharger: { widthM: 0.7, depthM: 0.5, heightM: 2.0, edgeM: 1.4, minPitchM: 12 },
+  battery: { lengthM: 6.06, widthM: 2.44, heightM: 2.6, padM: 1 },
+} as const;
+
+/** Místo pro bateriový kontejner: na trávě východně od obslužné komunikace, u zadní části haly. */
+export function batteryPad(config: Pick<HallConfig, "dimensions">): Rect {
+  const { lengthM: L, widthM: W } = config.dimensions;
+  const b = ENERGY.battery;
+  const x = L / 2 + 12 + 4 + b.widthM / 2;
+  const z = -W / 2 + 6 + b.lengthM / 2;
+  return { x0: x - b.widthM / 2 - b.padM, x1: x + b.widthM / 2 + b.padM, z0: z - b.lengthM / 2 - b.padM, z1: z + b.lengthM / 2 + b.padM };
+}
+
+/**
+ * Sprinklerová nádrž a čerpací stanice (na každé fotografii parku z dronu): bílý válec a nízký objekt
+ * na okraji areálu za obslužnou komunikací, u zadního rohu haly. Ilustrativní rozměry, ne návrh SHZ.
+ */
+export const SPRINKLER = { tankRadiusM: 6, tankHeightM: 9, pump: { widthM: 6, depthM: 5, heightM: 3.6 } } as const;
+
+export function sprinklerLayout(config: Pick<HallConfig, "dimensions">): { tank: PlacedThing; pump: Rect; bounds: Rect } {
+  const { lengthM: L, widthM: W } = config.dimensions;
+  const z = -W / 2 - 10;
+  const tank = { x: L / 2 + 28, z };
+  const p = SPRINKLER.pump;
+  const pump: Rect = { x0: L / 2 + 15.5, x1: L / 2 + 15.5 + p.widthM, z0: z - p.depthM / 2, z1: z + p.depthM / 2 };
+  const r = SPRINKLER.tankRadiusM;
+  return { tank, pump, bounds: { x0: pump.x0, x1: tank.x + r, z0: z - r, z1: z + r } };
+}
+
+export interface EnergyLayout {
+  /** Nabíjecí stojany u parkovacích stání (čelem k hale), nejblíže ke vstupu do administrativy. */
+  carChargers: PlacedThing[];
+  /** Nabíjecí stojany pro nákladní auta na vzdálenějším okraji manipulační plochy, v ose doků. */
+  truckChargers: PlacedThing[];
+  battery: { x: number; z: number; rotY: number } | null;
+}
+
+export function layoutEnergy(config: HallConfig, layout: SurroundingsLayout, battery: boolean): EnergyLayout {
+  const { lengthM: L } = config.dimensions;
+  const office = officeLayout(config);
+  const entranceX = office ? (office.x0 + office.x1) / 2 : -L / 2;
+
+  // Stání se řadí podle vzdálenosti od vstupu: první řada (u haly), pak druhá. Stojan stojí u čela stání.
+  const rows = [...new Set(layout.stalls.map((s) => s.z))].sort((a, b) => a - b);
+  const stalls = [...layout.stalls].sort((a, b) => rows.indexOf(a.z) - rows.indexOf(b.z) || Math.abs(a.x - entranceX) - Math.abs(b.x - entranceX));
+  const carChargers = stalls.slice(0, config.energy.carChargers).map((s) => ({
+    x: s.x,
+    z: s.z === rows[0] ? layout.parking.z0 + ENERGY.carCharger.edgeM : layout.parking.z1 - ENERGY.carCharger.edgeM,
+  }));
+
+  // Nákladní nabíjení: v ose doků (od pravého konce), stojany nejméně 12 m od sebe; bez doků rovnoměrně podél plochy.
+  const z = layout.apron.z0 + ENERGY.truckCharger.edgeM;
+  const docks = placeOpenings(config).filter((o) => o.kind === "dock").map((d) => L / 2 - d.centerU);
+  const candidates = docks.length > 0 ? docks : Array.from({ length: Math.floor(L / ENERGY.truckCharger.minPitchM) }, (_, i) => L / 2 - 6 - i * ENERGY.truckCharger.minPitchM);
+  const truckChargers: PlacedThing[] = [];
+  for (const x of [...candidates].sort((a, b) => b - a)) {
+    if (truckChargers.length >= config.energy.truckChargers) break;
+    if (truckChargers.some((t) => Math.abs(t.x - x) < ENERGY.truckCharger.minPitchM)) continue;
+    truckChargers.push({ x, z });
+  }
+
+  const pad = batteryPad(config);
+  return {
+    carChargers,
+    truckChargers,
+    battery: battery ? { x: (pad.x0 + pad.x1) / 2, z: (pad.z0 + pad.z1) / 2, rotY: Math.PI / 2 } : null,
+  };
 }
 
 /* ------------------------------------------------------------------ zábradlí u doků */

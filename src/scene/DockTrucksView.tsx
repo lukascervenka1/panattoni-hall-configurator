@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { MutableRefObject, RefObject } from "react";
@@ -15,7 +16,7 @@ import { DynamicShadowRefresh } from "./dynamicShadows";
  * Poloha je čistou funkcí času, zde se jen přepisují transformace skupin (bez překreslování Reactu). Při `live = false`
  * (úspora pohybu) stojí všechny u doků. Objeví se až po vysazení okolí (`ready`).
  */
-export function DockTrucks({ layout, widthM, dockHouse, night, live, ready, clock, shadowLight }: { layout: SurroundingsLayout; widthM: number; dockHouse: boolean; night: boolean; live: boolean; ready: MutableRefObject<number>; /** Společné hodiny provozu (běží jen při zapnutém provozu). */ clock: MutableRefObject<number>; shadowLight: RefObject<THREE.DirectionalLight | null> }) {
+function DockTrucksView({ layout, widthM, dockHouse, night, live, ready, clock, shadowLight }: { layout: SurroundingsLayout; widthM: number; dockHouse: boolean; night: boolean; live: boolean; ready: MutableRefObject<number>; /** Společné hodiny provozu (běží jen při zapnutém provozu). */ clock: MutableRefObject<number>; shadowLight: RefObject<THREE.DirectionalLight | null> }) {
   const world = useTrafficWorld();
   const renderClock = useThree((s) => s.clock);
   const invalidate = useThree((s) => s.invalidate);
@@ -84,3 +85,6 @@ export function DockTrucks({ layout, widthM, dockHouse, night, live, ready, cloc
     </group>
   );
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const DockTrucks = memo(DockTrucksView, propsEqualBySite);

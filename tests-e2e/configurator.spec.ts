@@ -14,7 +14,8 @@ test.describe("zákaznický tok (M1)", () => {
     await page.goto("/");
     await expect(page.locator("header")).not.toContainText("DEMO katalog");
     await expect(page.getByTestId("price-headline")).toContainText("DEMO");
-    await expect(page.getByText("Dílčí součet (orientační)").first()).toBeVisible();
+    // V patičce Stavby je kompaktní varianta („Dílčí součet · bez DPH“), plné znění je v Náhledu.
+    await expect(page.getByTestId("price-headline")).toContainText("Dílčí součet");
     await expect(page.getByText("Celková cena vyžaduje individuální kalkulaci").first()).toBeVisible();
     expect(await priceValue(page)).toBeGreaterThan(0);
   });
@@ -22,7 +23,7 @@ test.describe("zákaznický tok (M1)", () => {
   test("změna rozměrů → souhrn → cena", async ({ page }) => {
     await page.goto("/");
     const before = await priceValue(page);
-    await page.getByRole("button", { name: "2. Velikost", exact: true }).click();
+    await page.getByRole("button", { name: "2. Hala", exact: true }).click();
     const length = page.getByLabel("Délka haly", { exact: true });
     await length.fill("210");
     await length.press("Enter");
@@ -32,7 +33,7 @@ test.describe("zákaznický tok (M1)", () => {
 
   test("pravidla: délka mimo krok se přichytí, hodnoty mimo rozsah se ořežou", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "2. Velikost", exact: true }).click();
+    await page.getByRole("button", { name: "2. Hala", exact: true }).click();
     const length = page.getByLabel("Délka haly", { exact: true });
     await length.fill("151");
     await length.press("Enter");
@@ -45,7 +46,7 @@ test.describe("zákaznický tok (M1)", () => {
   test("změna konceptu nastaví předvolbu", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("radio", { name: /Městská logistika/ }).click();
-    await page.getByRole("button", { name: "2. Velikost", exact: true }).click();
+    await page.getByRole("button", { name: "2. Hala", exact: true }).click();
     await expect(page.getByLabel("Délka haly", { exact: true })).toHaveValue("72");
     await expect(page.getByLabel("Šířka haly", { exact: true })).toHaveValue("36");
     await expect(page.getByLabel("Světlá výška", { exact: true })).toHaveValue("8");
@@ -54,7 +55,7 @@ test.describe("zákaznický tok (M1)", () => {
   test("tvar L: přepnutí dosadí výřez, sníží zastavěnou plochu i cenu a lze se vrátit na obdélník", async ({ page }) => {
     await page.goto("/");
     const before = await priceValue(page);
-    await page.getByRole("button", { name: "2. Velikost", exact: true }).click();
+    await page.getByRole("button", { name: "2. Hala", exact: true }).click();
     await page.getByRole("radio", { name: /Tvar L/ }).click();
     await expect(page.getByRole("radio", { name: /Tvar L/ })).toBeChecked();
     await expect(page.getByLabel("Délka výřezu", { exact: true })).toBeVisible();
@@ -73,14 +74,21 @@ test.describe("zákaznický tok (M1)", () => {
   test("materiály: výběr fasády mění cenu, nedostupná kombinace je zakázaná s důvodem, technologie jsou označené", async ({ page }) => {
     await page.goto("/");
     const before = await priceValue(page);
-    await page.getByRole("button", { name: "5. Vybavení", exact: true }).click();
+    await page.getByRole("button", { name: "3. Materiály", exact: true }).click();
     await page.getByRole("radio", { name: /Kingspan KS TL QuadCore/ }).click();
     await expect.poll(() => priceValue(page), { timeout: 10_000 }).toBeLessThan(before); // 31,5 € oproti 51,86 € za m²
     await expect(page.getByText("Viditelná změna.").first()).toBeVisible();
 
     // dřevěná střecha + 60 % fotovoltaiky je zakázaná kombinace (demo pravidlo)
-    await page.getByRole("button", { name: /^Střecha a energie/ }).click();
+    await page.getByRole("tab", { name: "Střecha", exact: true }).click();
+    // Kategorie vybavení jsou rozbalovací a otevřená je vždy jen jedna.
+    const category = (title: string) =>
+      page.locator("summary").filter({ has: page.locator(".equipment-category-title", { hasText: new RegExp(`^${title}$`) }) });
+    await category("Střecha").click();
     await page.getByRole("radio", { name: /dřevěné střešní prvky/i }).click();
+    // Fotovoltaika patří do kroku Energetika (diagram verze 2).
+    await page.getByRole("button", { name: "4. Energetika", exact: true }).click();
+    await category("Fotovoltaika").click();
     const pv60 = page.getByRole("radio", { name: /Fotovoltaika na 60/ });
     await expect(pv60).toBeDisabled();
     await expect(page.getByText(/Dřevěná střešní konstrukce nenese 60 % fotovoltaiky/)).toBeVisible();
@@ -92,10 +100,69 @@ test.describe("zákaznický tok (M1)", () => {
     await expect(page.getByRole("table")).toContainText("individuální kalkulace");
   });
 
-  test("krok Zázemí přesune kameru před administrativu s okny", async ({ page }) => {
+  test("panel KPI: emise z materiálů ze serveru, nájem a energie čekají na data", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "3. Logistika", exact: true }).click();
-    await page.getByRole("button", { name: "4. Zázemí", exact: true }).click();
+    const panel = page.getByTestId("kpi-panel");
+    await expect(panel).toBeVisible({ timeout: 20_000 });
+    await expect(panel).toContainText("čeká na sazbu");
+    const carbon = panel.locator("div").filter({ hasText: "Emise z materiálů" });
+    const value = async () => Number(((await carbon.locator("dd").first().textContent()) ?? "").replace(/[^\d]/g, ""));
+    await expect.poll(value, { timeout: 10_000 }).toBeGreaterThan(0);
+    const before = await value();
+    await page.getByRole("button", { name: "3. Materiály", exact: true }).click();
+    await page.getByRole("radio", { name: /Paroc AST S LEC/ }).click();
+    await expect.poll(value, { timeout: 10_000 }).toBeLessThan(before); // nízkouhlíková fasáda
+  });
+
+  test("kroky podle diagramu a Energetika: zdroj tepla, nabíjení a baterie", async ({ page }) => {
+    await page.goto("/");
+    const steps = page.getByRole("navigation", { name: "Kroky konfigurace" }).getByRole("button");
+    await expect(steps).toHaveText(["1Lokalita", "2Hala", "3Materiály", "4Energetika"]);
+    await expect(page.getByLabel("Počet zaměstnanců", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "4. Energetika", exact: true }).click();
+    await expect(page.getByRole("radio", { name: /Tepelné čerpadlo \+ elektřina/ })).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("radio", { name: /Zemní plyn/ }).click();
+    await expect(page.getByText(/Venkovní jednotky tepelných čerpadel zmizí/)).toBeVisible();
+    const cars = page.getByLabel("Nabíjecí místa pro osobní auta", { exact: true });
+    await cars.fill("8");
+    await cars.press("Enter");
+    await expect(cars).toHaveValue("8");
+    const trucks = page.getByLabel("Nabíjecí místa pro nákladní auta", { exact: true });
+    await trucks.fill("99");
+    await trucks.press("Enter");
+    await expect(trucks).toHaveValue("12"); // demo pravidlo: nejvýše 12
+  });
+
+  test("lokalita: souřadnice umístí halu, azimut se normalizuje a umístění lze zrušit", async ({ page }) => {
+    await page.goto("/");
+    const coords = page.getByLabel("Souřadnice", { exact: true });
+    await coords.fill("Brno");
+    await coords.blur();
+    await expect(page.getByText(/Zadejte zeměpisnou šířku a délku/)).toBeVisible();
+    await coords.fill("49.1517, 16.6880");
+    await coords.press("Enter");
+    await expect(page.getByText(/Hala stojí na 49,1517/)).toBeVisible();
+    await expect(page.getByText("Na skutečném místě (letecký snímek © ČÚZK)")).toBeVisible();
+    const bearing = page.getByLabel("Natočení haly", { exact: true });
+    await bearing.fill("33");
+    await bearing.press("Enter");
+    await expect(bearing).toHaveValue("33");
+    await bearing.fill("370");
+    await bearing.press("Enter");
+    await expect(bearing).toHaveValue("10"); // azimut se normalizuje do 0–360°
+    await page.getByRole("button", { name: "Zrušit umístění" }).click();
+    await expect(page.getByText(/Klikněte do mapy na místo/)).toBeVisible();
+    await expect(bearing).toHaveCount(0);
+  });
+
+  test("zapnutí administrativy v kroku Hala přesune kameru před administrativu s okny", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "2. Hala", exact: true }).click();
+    const office = page.getByRole("switch", { name: "Administrativní vestavba" });
+    await office.click();
+    await expect(office).toHaveAttribute("aria-checked", "false");
+    await office.click();
+    await expect(office).toHaveAttribute("aria-checked", "true");
     await expect(page.locator(".camera-options").getByRole("radio", { name: "Administrativa", includeHidden: true })).toHaveAttribute("aria-checked", "true");
   });
 
@@ -133,8 +200,8 @@ test.describe("zákaznický tok (M1)", () => {
 
   test("příčka: po výběru se hala ukáže bez střechy, ať je změna vidět", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "5. Vybavení", exact: true }).click();
-    await page.getByRole("button", { name: /^Dispozice haly/ }).click();
+    await page.getByRole("button", { name: "3. Materiály", exact: true }).click();
+    await page.getByRole("tab", { name: "Dispozice", exact: true }).click();
     await page.getByRole("radio", { name: /Jedna příčka/ }).click();
     // Příčky jsou nejlépe vidět v pohledu bez střechy; přechod na další variantu ho neruší.
     const cutaway = page.locator(".view-switch").getByRole("button", { name: "Bez střechy" });
@@ -158,7 +225,7 @@ test.describe("zákaznický tok (M1)", () => {
     await page.goto("/");
     await priceValue(page);
     await page.route("**/api/price", (route) => route.abort());
-    await page.getByRole("button", { name: "2. Velikost", exact: true }).click();
+    await page.getByRole("button", { name: "2. Hala", exact: true }).click();
     const length = page.getByLabel("Délka haly", { exact: true });
     await length.fill("180");
     await length.press("Enter");
@@ -199,25 +266,5 @@ test.describe("fallback a odezva", () => {
       expect(box!.height).toBeGreaterThanOrEqual(43.5);
     }
     await ctx.close();
-  });
-});
-
-test.describe("animace stavby (AnimationMixer)", () => {
-  test.use({ reducedMotion: "no-preference" });
-
-  test("stavbu lze přehrát znovu a přeskočit", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.getByTestId("viewport")).toBeVisible();
-    const replay = page.getByRole("button", { name: "Přehrát stavbu" });
-    const skip = page.getByRole("button", { name: "Přeskočit stavbu" });
-    // Úvodní stavba může ještě běžet: přeskočíme ji a počkáme na dokončení. Tlačítko se objeví až po prvních snímcích,
-    // proto se nejdřív počká na jedno z obou (na pomalém softwarovém vykreslování stavba trvá desítky sekund).
-    await expect(skip.or(replay)).toBeVisible({ timeout: 60_000 });
-    if (await skip.isVisible()) await skip.click();
-    await expect(replay).toBeVisible({ timeout: 60_000 });
-    await replay.click();
-    await expect(skip).toBeVisible();
-    await skip.click();
-    await expect(replay).toBeVisible({ timeout: 10_000 });
   });
 });

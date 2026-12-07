@@ -11,11 +11,11 @@ export const CATEGORY_IDS = [
   "drive_in",
   "skylight",
   "window",
-  // technologie a dispozice (M2): bez cen v demo seedu; standardní volba má nulovou cenu, ostatní vyžadují individuální kalkulaci
-  "heating_hall",
-  "heating_office",
+  // energetika, technologie a dispozice: bez cen v demo seedu; standardní volba má nulovou cenu, ostatní vyžadují individuální kalkulaci
+  "heat_source",
   "lighting",
   "photovoltaics",
+  "battery",
   "partition",
 ] as const;
 export type CategoryId = (typeof CATEGORY_IDS)[number];
@@ -31,6 +31,9 @@ export const NUMERIC_PARAMETER_IDS = [
   "office_floors",
   "notch_length_m",
   "notch_width_m",
+  "car_chargers",
+  "truck_chargers",
+  "employees",
 ] as const;
 export const BOOLEAN_PARAMETER_IDS = ["office_enabled"] as const;
 /** Volba z pevného seznamu (tvar půdorysu): "rect" nebo "L". */

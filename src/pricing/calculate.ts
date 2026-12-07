@@ -11,9 +11,13 @@
 import { toPublicCatalog } from "@/catalog/public";
 import { CATEGORY_IDS, type Catalog, type CategoryId, type QuantityBasis, type Unit } from "@/catalog/schema";
 import type { HallConfig } from "@/configurator/schema/config";
-import { computeQuantities, type Quantities } from "@/configurator/calculations/quantities";
+import { computeQuantities, quantityForBasis, type Quantities } from "@/configurator/calculations/quantities";
+import { computeKpis, type Kpis } from "@/kpi/calculate";
 import { validateConfig, type ValidationIssue } from "@/configurator/rules/validate";
 import { multiplyCents, parseDecimalToCents, quantityToMilli } from "./money";
+
+/** Re-export: míra množství patří k výpočtu množství, cena i KPI ji sdílejí. */
+export { quantityForBasis };
 
 export interface PriceLine {
   categoryId: CategoryId;
@@ -43,6 +47,8 @@ export interface PriceResult {
   incompleteReasons: string[];
   reservations: string[];
   quantities: Quantities;
+  /** Ukazatele na m² pro panel KPI (docs/V2_ZADANI.md). Hodnoty bez dodaných dat mají stav "pending". */
+  kpis: Kpis;
 }
 
 export interface PriceInvalid {
@@ -50,32 +56,6 @@ export interface PriceInvalid {
   issues: ValidationIssue[];
 }
 
-export function quantityForBasis(q: Quantities, basis: QuantityBasis): number {
-  switch (basis) {
-    case "footprint_area":
-      return q.footprintAreaM2;
-    case "net_facade_area":
-      return q.netFacadeAreaM2;
-    case "roof_area":
-      return q.roofAreaM2;
-    case "skylight_area":
-      return q.skylightAreaM2;
-    case "window_area":
-      return q.windowAreaM2;
-    case "office_floor_area":
-      return q.officeFloorAreaM2;
-    case "perimeter_length":
-      return q.perimeterM;
-    case "dock_count":
-      return q.dockCount;
-    case "drive_in_count":
-      return q.driveInCount;
-    case "opening_count":
-      return q.openingCount;
-    case "one":
-      return 1;
-  }
-}
 
 export function computePrice(config: HallConfig, catalog: Catalog): PriceResult | PriceInvalid {
   if (config.catalogVersionId !== catalog.version_id) {
@@ -163,5 +143,6 @@ export function computePrice(config: HallConfig, catalog: Catalog): PriceResult 
     incompleteReasons,
     reservations,
     quantities,
+    kpis: computeKpis(config, catalog, quantities),
   };
 }

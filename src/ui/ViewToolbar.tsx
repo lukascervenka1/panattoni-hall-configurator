@@ -2,10 +2,12 @@
 import { useEffect, useRef } from "react";
 import { VIEW_LABELS_CS, VIEW_PRESETS } from "@/scene/camera";
 import { useUiStore } from "@/configurator/state/ui-store";
+import { useConfigStore } from "@/configurator/state/config-store";
 import { useIsCoarsePointer, usePrefersReducedMotion } from "./hooks";
 import { IconHand, IconMoon, IconReset, IconRuler, IconSettings, IconSun, IconTraffic } from "./icons";
 
 export function ViewToolbar() {
+  const located = useConfigStore((s) => s.config.site.location !== null);
   const ui = useUiStore();
   const coarse = useIsCoarsePointer();
   const reducedMotion = usePrefersReducedMotion();
@@ -54,7 +56,8 @@ export function ViewToolbar() {
           <button type="button" className="btn" onClick={ui.resetView}><IconReset />Výchozí pohled</button>
           <button type="button" className="btn" aria-pressed={ui.showDimensions} onClick={() => ui.setShowDimensions(!ui.showDimensions)}><IconRuler />Rozměry</button>
           <button type="button" className="btn" aria-pressed={ui.night} onClick={() => ui.setNight(!ui.night)}>{ui.night ? <IconMoon /> : <IconSun />}Večer</button>
-          <button type="button" className="btn" aria-pressed={ui.siteVisible} onClick={() => ui.setSiteVisible(!ui.siteVisible)}><IconBuildSite />Zobrazit areál</button>
+          {/* Na skutečném místě je okolí z leteckého snímku; ilustrativní areál by ho zakryl. */}
+          {!located && <button type="button" className="btn" aria-pressed={ui.siteVisible} onClick={() => ui.setSiteVisible(!ui.siteVisible)}><IconBuildSite />Zobrazit areál</button>}
           {!reducedMotion && <button type="button" className="btn" aria-pressed={ui.live} onClick={() => ui.setLive(!ui.live)}><IconTraffic />Provoz</button>}
           {coarse && <button type="button" className="btn" aria-pressed={ui.touchRotate} onClick={() => ui.setTouchRotate(!ui.touchRotate)}><IconHand />Otáčet model</button>}
         </div>

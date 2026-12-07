@@ -18,6 +18,10 @@ import { Surroundings } from "./Surroundings";
 import { createLandscapeTextures, createSceneTextures, disposeLandscapeTextures, disposeTextures } from "./textures";
 import { MinimalSite } from "./MinimalSite";
 import { PocketPark } from "./PocketPark";
+import { EnergyView } from "./EnergyView";
+import { SprinklerTank } from "./SprinklerTankView";
+import { SiteOrthophoto } from "./SiteOrthophoto";
+import type { SiteLocation } from "@/site/geo";
 import { TrafficProvider } from "./TrafficContext";
 import { ServiceTraffic } from "./ServiceTraffic";
 import { QUALITY_TIERS, createGovernor, dprFor, observeFrame, resetWindow, type Quality } from "./perf";
@@ -45,6 +49,8 @@ export interface HallSceneProps {
   /** Živé prostředí: doprava, plynoucí mraky. Vypnuté při úspoře pohybu (a volitelně uživatelem). */
   live: boolean;
   /** Default: calm studio. The surrounding site is an optional presentation layer. */
+  /** Poloha haly na mapě: pod halou se ukáže letecký snímek místo ilustrativního okolí. */
+  location: SiteLocation | null;
   siteVisible: boolean;
   /** Zavolá se po vykreslení prvních snímků (kompilace shaderů a textur je hotová). */
   onReady?: () => void;
@@ -248,7 +254,7 @@ function SceneContent(props: HallSceneProps & { compiled: boolean; onCompiled: (
   useEffect(() => () => disposeLandscapeTextures(landTextures), [landTextures]);
 
   // Režisér stavby: zobrazená (animovaná) konfigurace + průběh přehrání stavby a vyrůstání vybavení.
-  const build = useBuildAnimation(config, props.reducedMotion);
+  const { anim: build, shown } = useBuildAnimation(config, props.reducedMotion);
   const frames = useRef(0);
   useFrame(() => {
     if (frames.current < 3) {
@@ -256,7 +262,8 @@ function SceneContent(props: HallSceneProps & { compiled: boolean; onCompiled: (
       else invalidate(); // reduced motion also uses the demand loop: schedule the warm-up frames
     }
   });
-  const shown = build.shown;
+  // Na skutečném místě se ilustrativní areál (pole, les, okolní provoz) neukazuje: okolí je z leteckého snímku.
+  const siteVisible = props.siteVisible && !props.location;
 
   const radius = boundingRadius(config);
   const extent = Math.max(config.dimensions.lengthM, config.dimensions.widthM) * 0.7 + 70;
@@ -275,16 +282,17 @@ function SceneContent(props: HallSceneProps & { compiled: boolean; onCompiled: (
   return (
     <>
       <LiveFrames active={props.compiled && live} build={build} />
-      <Atmosphere night={night} radius={radius} siteVisible={props.siteVisible} />
+      <Atmosphere night={night} radius={radius} siteVisible={siteVisible} />
+      {props.location && <SiteOrthophoto location={props.location} dimensions={config.dimensions} night={night} />}
       <Studio night={night} />
       <Lighting night={night} extent={extent} build={build} light={sunlight} />
-      <TrafficProvider config={config} layout={layout} dockHouse={props.look.dock.house} minimalist={!props.siteVisible} live={live} build={build}>
+      <TrafficProvider config={config} layout={layout} dockHouse={props.look.dock.house} minimalist={!siteVisible} live={live} build={build}>
       <HallModel
         config={shown}
         target={config}
         build={build}
         look={props.look}
-        live={live && props.siteVisible}
+        live={live && siteVisible}
         indoorLive={live}
         section={props.preset === "section"}
         roofExploded={props.roofExploded}
@@ -294,13 +302,15 @@ function SceneContent(props: HallSceneProps & { compiled: boolean; onCompiled: (
         onPick={props.onPick}
         textures={textures}
       />
-      {props.siteVisible ? <>
+      {siteVisible ? <>
         <Surroundings layout={layout} slabLayout={slabLayout} night={night} textures={textures} build={build} serviceEnabled={config.openings.dockCount + config.openings.driveInCount > 0} />
         <Landscape land={landSlab} hedges={landTarget.hedges} forest={landTarget.forest} night={night} textures={landTextures} live={live} />
         <Traffic vehicles={vehicles} night={night} live={live} ready={build.env} />
-      </> : <MinimalSite config={shown} dockHouse={props.look.dock.house} layout={slabLayout} night={night} live={live} build={build} />}
+      </> : <MinimalSite config={shown} dockHouse={props.look.dock.house} layout={slabLayout} night={night} live={live} build={build} located={Boolean(props.location)} />}
 
-      <PocketPark layout={slabLayout} night={night} build={build} includePatio={!props.siteVisible} />
+      <PocketPark layout={slabLayout} night={night} build={build} includePatio={!siteVisible} />
+      <EnergyView config={config} layout={layout} battery={props.look.battery} build={build} />
+      <SprinklerTank config={config} build={build} />
 
       <DockTrucks layout={layout} widthM={config.dimensions.widthM} dockHouse={props.look.dock.house} night={night} live={live} ready={build.env} clock={build.operationTime} shadowLight={sunlight} />
       <ServiceTraffic config={config} dockHouse={props.look.dock.house} build={build} />

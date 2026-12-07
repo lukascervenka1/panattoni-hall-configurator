@@ -8,7 +8,7 @@
 import type { PublicCatalog } from "@/catalog/public";
 import type { HallConfig } from "@/configurator/schema/config";
 
-export type ViewHint = "perspective" | "top" | "interior" | null;
+export type ViewHint = "perspective" | "top" | "interior" | "office" | null;
 
 export interface Effect {
   visible: boolean;
@@ -27,8 +27,8 @@ export interface SceneLook {
   driveIn: { doorColor: string; thermal: boolean };
   skylight: { tint: string; opacity: number };
   window: { frameColor: string; glassTint: string };
-  heatingHall: "std" | "warm_air" | "radiant";
-  heatingOffice: "std" | "heat_pump";
+  heatSource: "hp_ele" | "hp_czt" | "czt" | "gas";
+  battery: boolean;
   lighting: "std" | "sensors";
   pvShare: 0 | 0.3 | 0.6;
   partitions: 0 | 1 | 2;
@@ -36,15 +36,15 @@ export interface SceneLook {
 
 export const DEFAULT_LOOK: SceneLook = {
   claddingColor: "#f5f5f5",
-  structure: { columnColor: "#aeb5bf", columnSize: 0.6, girder: "precast", girderColor: "#b9bec6" },
+  structure: { columnColor: "#c4c7c6", columnSize: 0.6, girder: "precast", girderColor: "#cdd0cf" },
   floor: { tint: "#a8acb1", roughness: 0.38, jointless: false },
-  roof: { membraneTint: "#cfd4d9", undersideColor: "#c3c8ce", timber: false },
-  dock: { doorColor: "#27499a", house: false },
+  roof: { membraneTint: "#e8ebed", undersideColor: "#d3d7da", timber: false },
+  dock: { doorColor: "#23407f", house: false },
   driveIn: { doorColor: "#2b4f9f", thermal: false },
-  skylight: { tint: "#8dc0e0", opacity: 0.82 },
-  window: { frameColor: "#0f1c3b", glassTint: "#6c8cb0" },
-  heatingHall: "std",
-  heatingOffice: "std",
+  skylight: { tint: "#e3ebf0", opacity: 0.92 },
+  window: { frameColor: "#0f1c3b", glassTint: "#566a80" },
+  heatSource: "hp_ele",
+  battery: false,
   lighting: "std",
   pvShare: 0,
   partitions: 0,
@@ -60,18 +60,19 @@ const LOOKS: Record<string, Patch> = {
   "structure-stl": (l) => void ((l.structure.girder = "steel"), (l.structure.girderColor = "#7d8794")),
   "floor-heavy": (l) => void ((l.floor.tint = "#8d9197"), (l.floor.roughness = 0.45)),
   "floor-v2": (l) => void (l.floor.jointless = true),
-  "roof-v2": (l) => void (l.roof.membraneTint = "#d9dde0"),
-  "roof-v3": (l) => void (l.roof.membraneTint = "#eceef0"),
+  "roof-v2": (l) => void (l.roof.membraneTint = "#eef0f2"),
+  "roof-v3": (l) => void (l.roof.membraneTint = "#f6f7f8"),
   "roof-v4": (l) => void ((l.roof.timber = true), (l.roof.undersideColor = "#b98a55")),
-  "dock-assa": (l) => void (l.dock.doorColor = "#1f3f86"),
+  "dock-assa": (l) => void (l.dock.doorColor = "#1b3166"),
   "dock-vw": (l) => void ((l.dock.house = true), (l.dock.doorColor = "#2f5aa6")),
   "drive_in-t67": (l) => void ((l.driveIn.thermal = true), (l.driveIn.doorColor = "#1e3d80")),
-  "skylight-vario": (l) => void ((l.skylight.tint = "#a7d1ea"), (l.skylight.opacity = 0.7)),
-  "skylight-top90": (l) => void ((l.skylight.tint = "#b4d9ef"), (l.skylight.opacity = 0.6)),
-  "window-circal": (l) => void ((l.window.frameColor = "#2f3a35"), (l.window.glassTint = "#86aab3")),
-  "heating_hall-warm_air": (l) => void (l.heatingHall = "warm_air"),
-  "heating_hall-radiant": (l) => void (l.heatingHall = "radiant"),
-  "heating_office-heat_pump": (l) => void (l.heatingOffice = "heat_pump"),
+  "skylight-vario": (l) => void ((l.skylight.tint = "#eaf1f5"), (l.skylight.opacity = 0.86)),
+  "skylight-top90": (l) => void ((l.skylight.tint = "#f1f6f9"), (l.skylight.opacity = 0.8)),
+  "window-circal": (l) => void ((l.window.frameColor = "#2f3a35"), (l.window.glassTint = "#6a868c")),
+  "heat_source-hp_czt": (l) => void (l.heatSource = "hp_czt"),
+  "heat_source-czt": (l) => void (l.heatSource = "czt"),
+  "heat_source-gas": (l) => void (l.heatSource = "gas"),
+  "battery-storage": (l) => void (l.battery = true),
   "lighting-sensors": (l) => void (l.lighting = "sensors"),
   "photovoltaics-p30": (l) => void (l.pvShare = 0.3),
   "photovoltaics-p60": (l) => void (l.pvShare = 0.6),
@@ -118,12 +119,12 @@ const EFFECTS: Record<string, Effect> = {
   "skylight-top90": { visible: true, text_cs: "Nejsvětlejší hybridní kopule.", view: "top" },
   "window-pnt": { visible: false, text_cs: "Standardní hliníková okna; vzhled se nemění.", view: "perspective" },
   "window-circal": { visible: true, text_cs: "Tmavší zelenošedý rám z recyklovaného hliníku.", view: "perspective" },
-  "heating_hall-std": { visible: false, text_cs: "Temperování není na modelu vidět. Alternativy ukazují jednotky pod střechou v interiéru.", view: "interior" },
-  "heating_hall-warm_air": { visible: true, text_cs: "Teplovzdušné jednotky visí pod střechou; uvidíte je v interiéru. Nejde o výpočet spotřeby.", view: "interior" },
-  "heating_hall-radiant": { visible: true, text_cs: "Sálavé panely visí nad zónami; uvidíte je v interiéru. Nejde o výpočet spotřeby.", view: "interior" },
-  "heating_office-std": { visible: false, text_cs: "Standardní vytápění administrativy není na modelu vidět.", view: null },
-  "heating_office-heat_pump": { visible: true, text_cs: "Venkovní jednotka tepelného čerpadla u administrativy.", view: "perspective" },
-  "heating_office-electric": { visible: false, text_cs: "Přímotopné vytápění není na modelu vidět; mění cenu a provozní náklady.", view: null },
+  "heat_source-hp_ele": { visible: true, text_cs: "Venkovní jednotky tepelných čerpadel u administrativy. Nejde o výpočet spotřeby.", view: "office" },
+  "heat_source-hp_czt": { visible: true, text_cs: "Venkovní jednotky tepelných čerpadel u administrativy; přípojka CZT není zvenku vidět.", view: "office" },
+  "heat_source-czt": { visible: true, text_cs: "Venkovní jednotky tepelných čerpadel zmizí; předávací stanice CZT je uvnitř haly. Mění energetiku a provozní náklady.", view: "office" },
+  "heat_source-gas": { visible: true, text_cs: "Venkovní jednotky tepelných čerpadel zmizí; plynové kotle jsou v technické místnosti. Mění energetiku a emise z provozu.", view: "office" },
+  "battery-none": { visible: false, text_cs: "Bez stacionárního úložiště energie.", view: null },
+  "battery-storage": { visible: true, text_cs: "Bateriový kontejner u haly. Kapacita je ilustrativní a navrhuje se individuálně.", view: "perspective" },
   "lighting-std": { visible: true, text_cs: "Lineární LED svítidla v rastru; svítí v interiéru a večer přes světlíky.", view: "interior" },
   "lighting-sensors": { visible: true, text_cs: "Stejná svítidla s denním řízením: jemnější večerní záře. Úspora se nepočítá.", view: "interior" },
   "photovoltaics-none": { visible: false, text_cs: "Střecha zůstává bez panelů, s rezervou pro pozdější instalaci.", view: "top" },

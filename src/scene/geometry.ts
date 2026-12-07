@@ -24,6 +24,7 @@ import {
   type Vec2,
 } from "@/configurator/calculations/layout";
 import type { HallConfig } from "@/configurator/schema/config";
+import { PERSONNEL_DOOR, layoutPersonnelDoors } from "./personnelDoors";
 import { DOCK_RAILING, layoutDockRailings, layoutOfficePartitions, layoutRoofDucts, layoutRoofUnits, layoutSkylights, roofFanPoints, type Partition, type SkylightPanel } from "./layout";
 
 const T = G.wallThicknessM;
@@ -48,6 +49,7 @@ export interface ShellGeometry {
   pipes: THREE.BufferGeometry | null;
   /** Čísla vrat na modrých tabulkách (UV do atlasu čísel, viz textures.ts). */
   plates: THREE.BufferGeometry | null;
+  personnelDoors: THREE.BufferGeometry | null;
 }
 
 /** Matice umísťující lokální souřadnice fasády (u zleva doprava zvenčí, y nahoru, z ven) do světa. */
@@ -128,6 +130,9 @@ function merge(list: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
 }
 
 
+/** Horní hrana betonového soklu v pásu doků: nad zárubněmi doků (práh 1,2 m + vrata 3 m + zárubeň). */
+export const DOCK_PLINTH_TOP_M = 4.6;
+
 type Bucket = THREE.BufferGeometry[];
 interface Buckets {
   dockDoors: Bucket;
@@ -143,6 +148,11 @@ interface Buckets {
   band: Bucket;
   pipes: Bucket;
   plates: Bucket;
+  /** Žlutá a černá pole vodítek kol u doků. */
+  guides: Bucket;
+  guideStripes: Bucket;
+  /** Křídla únikových dveří pro osoby (navy), zvenku i zevnitř. */
+  personnelDoors: Bucket;
 }
 
 /** Paint the facade at full scale, excluding every opening, including openings crossing the band's edges. */
@@ -189,6 +199,7 @@ export function buildShell(config: HallConfig, opts: { dockHouse?: boolean; omit
   const H = totalHeightM(C);
   const placed = placeOpenings(config);
   const signs = placeHallSigns(config);
+  const doors = layoutPersonnelDoors(config, placed);
 
   const walls: THREE.BufferGeometry[] = [];
   const b: Buckets = {
@@ -205,6 +216,9 @@ export function buildShell(config: HallConfig, opts: { dockHouse?: boolean; omit
     band: [],
     pipes: [],
     plates: [],
+    guides: [],
+    guideStripes: [],
+    personnelDoors: [],
   };
 
   for (const facade of facadesOf(dims)) {
@@ -246,13 +260,71 @@ export function buildShell(config: HallConfig, opts: { dockHouse?: boolean; omit
       if (o) cursor = o.centerU + o.widthM / 2;
     }
 
-    // Pás v barvě značky pod atikou (nad všemi otvory).
-    to(box(len, 0.3, 0.07, len / 2, C + 0.5, T + 0.035), b.band);
+    // Pás doků (podle fotografií hal Panattoni): betonový sokl do výšky nad zárubně, doky jsou v něm zapuštěné.
+    // Začíná a končí 1,5 m za krajními doky; vjezdová vrata mimo pás mají jen nízký sokl.
+    const docks = list.filter((o) => o.kind === "dock").sort((p, q) => p.centerU - q.centerU);
+    if (docks.length > 0) {
+      const top = DOCK_PLINTH_TOP_M;
+      const d0 = Math.max(0, docks[0]!.centerU - docks[0]!.widthM / 2 - 1.5);
+      const d1 = Math.min(len, docks.at(-1)!.centerU + docks.at(-1)!.widthM / 2 + 1.5);
+      const piece = (u0: number, u1: number, y0: number, y1: number) => {
+        if (u1 - u0 > 0.05 && y1 - y0 > 0.05) to(box(u1 - u0, y1 - y0, 0.08, (u0 + u1) / 2, (y0 + y1) / 2, T + 0.04), b.plinth);
+      };
+      let cur = d0;
+      for (const o of docks) {
+        const l = o.centerU - o.widthM / 2;
+        const r = o.centerU + o.widthM / 2;
+        piece(cur, l, 0, top);
+        piece(l, r, 0, o.sillM);
+        piece(l, r, o.sillM + o.heightM, top);
+        cur = r;
+      }
+      piece(cur, d1, 0, top);
+    }
 
-    // Okapové svody po 24 m na dlouhých fasádách, jen mimo otvory.
+    // Pásová okna administrativy: tmavý panel kolem oken každého podlaží (rámuje okna a sloupky mezi nimi,
+    // u sloupů konstrukce vznikne plný tmavý dílec), jako na fotografiích administrativy Ostrov North.
+    const ribbonWindows = list.filter((o) => o.kind === "window");
+    for (const floor of [...new Set(ribbonWindows.map((o) => o.floor))]) {
+      const row = ribbonWindows.filter((o) => o.floor === floor).sort((p, q) => p.centerU - q.centerU);
+      const first = row[0]!;
+      const pad = 0.2;
+      const y0 = first.sillM - pad;
+      const y1 = first.sillM + first.heightM + pad;
+      const u0 = first.centerU - first.widthM / 2 - pad;
+      const u1 = row.at(-1)!.centerU + row.at(-1)!.widthM / 2 + pad;
+      const zb = T + 0.015;
+      to(box(u1 - u0, pad, 0.03, (u0 + u1) / 2, y0 + pad / 2, zb), b.frames);
+      to(box(u1 - u0, pad, 0.03, (u0 + u1) / 2, y1 - pad / 2, zb), b.frames);
+      let cursor = u0;
+      for (const o of row) {
+        const l = o.centerU - o.widthM / 2;
+        if (l - cursor > 0.01) to(box(l - cursor, y1 - y0 - 2 * pad, 0.03, (cursor + l) / 2, (y0 + y1) / 2, zb), b.frames);
+        cursor = o.centerU + o.widthM / 2;
+      }
+      if (u1 - cursor > 0.01) to(box(u1 - cursor, y1 - y0 - 2 * pad, 0.03, (cursor + u1) / 2, (y0 + y1) / 2, zb), b.frames);
+    }
+
+    // Únikové dveře pro osoby: rám v barvě oken a navy křídlo zvenku i zevnitř (stěna zůstává celá, jde o detail).
+    const doorsHere = doors.filter((d) => d.facade === facade);
+    for (const d of doorsHere) {
+      const w = PERSONNEL_DOOR.widthM;
+      const h = PERSONNEL_DOOR.heightM;
+      const f = 0.08;
+      for (const [z, leafZ] of [[T + 0.04, T + 0.03], [-0.04, -0.03]] as const) {
+        to(box(w, h, 0.04, d.centerU, h / 2, leafZ), b.personnelDoors);
+        for (const side of [-1, 1]) to(box(f, h + f, 0.07, d.centerU + side * (w / 2 + f / 2), (h + f) / 2, z), b.frames);
+        to(box(w + 2 * f, f, 0.07, d.centerU, h + f / 2, z), b.frames);
+      }
+      // klika
+      to(box(0.14, 0.03, 0.05, d.centerU + w / 2 - 0.16, 1.05, T + 0.08), b.frames);
+    }
+
+    // Okapové svody po 24 m na dlouhých fasádách, jen mimo otvory a dveře.
     if (facade === "front" || facade === "rear") {
       for (let u = 12; u < len - 6; u += 24) {
         const hits = list.some((o) => Math.abs(o.centerU - u) < o.widthM / 2 + 0.6)
+          || doorsHere.some((d) => Math.abs(d.centerU - u) < PERSONNEL_DOOR.widthM / 2 + 0.6)
           || signs.some((s) => s.facade === facade && Math.abs(s.centerU - u) < s.widthM / 2 + 0.3);
         if (hits) continue;
         to(cyl(0.075, C + 0.7, u, (C + 0.7) / 2 + 0.2, T + 0.11), b.pipes);
@@ -280,6 +352,7 @@ export function buildShell(config: HallConfig, opts: { dockHouse?: boolean; omit
     daylightBand: buildFacadeWindowBand(config, placed),
     pipes: merge(b.pipes),
     plates: merge(b.plates),
+    personnelDoors: merge(b.personnelDoors),
   };
 }
 
@@ -303,7 +376,7 @@ function addRailing(run: { u0: number; u1: number }, wall: number, to: (g: THREE
 
 /** Individual assemblies share the same geometry generator as the facade. */
 export function buildOpeningDetails(dims: Dimensions, opening: PlacedOpening, dockHouse: boolean): Record<string, THREE.BufferGeometry | null> {
-  const b: Buckets = { dockDoors: [], driveInDoors: [], doorGlass: [], shelters: [], bumpers: [], lamps: [], bollards: [], glass: [], frames: [], plinth: [], band: [], pipes: [], plates: [] };
+  const b: Buckets = { dockDoors: [], driveInDoors: [], doorGlass: [], shelters: [], bumpers: [], lamps: [], bollards: [], glass: [], frames: [], plinth: [], band: [], pipes: [], plates: [], guides: [], guideStripes: [], personnelDoors: [] };
   const matrix = facadeMatrix(dims, opening.facade);
   addOpening(opening, T, (g, bucket) => { g.applyMatrix4(matrix); bucket.push(g); }, b, dockHouse);
   return Object.fromEntries(Object.entries(b).map(([key, bucket]) => [key, merge(bucket)]));
@@ -349,7 +422,21 @@ function numberPlate(cx: number, cy: number, cz: number, cell: number): THREE.Bu
 
 function addOpening(o: PlacedOpening, wall: number, to: (g: THREE.BufferGeometry, bucket: Bucket) => void, b: Buckets, dockHouse = false) {
   const cy = o.sillM + o.heightM / 2;
-  if (o.kind === "window" || o.kind === "hallWindow") {
+  if (o.kind === "window") {
+    // Okno v pásu (fotografie administrativy Ostrov North): tenký tmavý rám, jedna tabule, bez parapetu;
+    // pás kolem oken dotváří tmavý panel (viz buildShell).
+    const w = o.widthM;
+    const h = o.heightM;
+    const f = 0.06;
+    const d = 0.1;
+    const z = wall * 0.75;
+    to(box(w, h, 0.04, o.centerU, cy, z - 0.03), b.glass);
+    to(box(w, f, d, o.centerU, o.sillM + f / 2, z), b.frames);
+    to(box(w, f, d, o.centerU, o.sillM + h - f / 2, z), b.frames);
+    for (const side of [-1, 1]) to(box(f, h, d, o.centerU + side * (w / 2 - f / 2), cy, z), b.frames);
+    return;
+  }
+  if (o.kind === "hallWindow") {
     // Okno podle fotografií z katalogu: tmavě modrý rám v hluboké špaletě, dvě svislé tabule (pevná a otevíravá), parapet.
     const w = o.widthM;
     const h = o.heightM;
@@ -407,6 +494,14 @@ function addOpening(o: PlacedOpening, wall: number, to: (g: THREE.BufferGeometry
   }
   if (o.kind === "dock") {
     sectionalDoor(o, 4, to, b, b.dockDoors);
+    // Vodítka kol před dokem (žluto-černá, podle fotografií): dvě po stranách, kolmo k fasádě.
+    if (!dockHouse) {
+      const seg = 0.4;
+      for (const side of [-1, 1]) {
+        const u = o.centerU + side * (o.widthM / 2 + 0.75);
+        for (let i = 0; i < 6; i++) to(box(0.2, 0.14, seg, u, 0.07, wall + 1.2 + seg * (i + 0.5)), i % 2 === 0 ? b.guides : b.guideStripes);
+      }
+    }
     const s = 0.3;
     // Externí nakládací dům (Van Wijk): zárubeň se protáhne do hloubky 3,4 m před fasádu.
     const depth = dockHouse ? 3.4 : 0.5;

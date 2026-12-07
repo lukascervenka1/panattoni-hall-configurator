@@ -37,10 +37,15 @@ export const DEMO_GEOMETRY = {
     /** Odstup středu vstupu od konce administrativy. */
     offsetM: 2.5,
   },
+  /**
+   * Okna administrativy jako pásová okna (fotografie administrativy Ostrov North): okna těsně vedle sebe se štíhlým
+   * sloupkem, pás se dělí jen u sloupů nosné konstrukce. Pás obrámuje tmavý panel v barvě rámů.
+   */
   window: {
     widthM: 1.5,
     heightM: 1.5,
-    pitchM: 3,
+    /** Rozteč oken v pásu: šířka okna + sloupek 0,1 m. */
+    pitchM: 1.6,
     /** Výška parapetu nad podlahou daného podlaží administrativy. */
     sillM: 0.9,
   },

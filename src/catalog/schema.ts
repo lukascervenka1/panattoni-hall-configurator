@@ -177,6 +177,13 @@ export const CatalogMetaSchema = z.object({
   /** Části stavby, které ceník nepokrývá. Neprázdné pole znamená, že celková cena není kompletní. */
   unpriced_scope_cs: z.array(z.string()),
   source_note_cs: z.string(),
+  /**
+   * Emise A1–A3 částí stavby, které konfigurátor nevolí (piloty, TZB, vnitřní stěny, venkovní úpravy),
+   * v kg CO₂e na m² zastavěné plochy. Přičítají se k emisím z materiálů. null = katalog hodnotu neuvádí.
+   */
+  other_parts_gwp_kg_co2e_per_m2: z.number().nonnegative().nullable(),
+  /** Zdroj hodnoty výše (např. LCA referenční haly). */
+  other_parts_gwp_source_cs: z.string().nullable(),
 });
 
 export const CatalogSchema = z

@@ -13,6 +13,7 @@
 import { DEMO_GEOMETRY as G } from "./constants";
 import { findOpeningProblems, footprintAreaM2, officeLayout, placeOpenings, totalHeightM } from "./layout";
 import type { HallConfig } from "../schema/config";
+import type { QuantityBasis } from "@/catalog/schema";
 
 export interface Quantities {
   lengthM: number;
@@ -100,4 +101,32 @@ export function computeQuantities(config: HallConfig): Quantities {
     skylightAreaM2: round2(skylight),
     roofAreaM2: round2(A - skylight),
   };
+}
+
+/** Množství pro danou míru z katalogu (cena i emise z materiálů používají stejnou míru). */
+export function quantityForBasis(q: Quantities, basis: QuantityBasis): number {
+  switch (basis) {
+    case "footprint_area":
+      return q.footprintAreaM2;
+    case "net_facade_area":
+      return q.netFacadeAreaM2;
+    case "roof_area":
+      return q.roofAreaM2;
+    case "skylight_area":
+      return q.skylightAreaM2;
+    case "window_area":
+      return q.windowAreaM2;
+    case "office_floor_area":
+      return q.officeFloorAreaM2;
+    case "perimeter_length":
+      return q.perimeterM;
+    case "dock_count":
+      return q.dockCount;
+    case "drive_in_count":
+      return q.driveInCount;
+    case "opening_count":
+      return q.openingCount;
+    case "one":
+      return 1;
+  }
 }

@@ -30,6 +30,8 @@ export function createConfigFromProduct(catalog: ConfigCatalog, productId: strin
     dimensions: { lengthM: 100, widthM: 60, clearHeightM: 10, shape: "rect", notchLengthM: 0, notchWidthM: 0 },
     openings: { dockCount: 0, driveInCount: 0 },
     office: { enabled: false, areaM2: 0, floors: 1 },
+    energy: { carChargers: 0, truckChargers: 0 },
+    site: { employees: 0, location: null },
     selections: Object.fromEntries(CATEGORY_IDS.map((c) => [c, defaultOptionId(catalog, productId, c)])) as HallConfig["selections"],
   };
   for (const row of catalog.presets.filter((p) => p.preset_id === product.preset_id)) {

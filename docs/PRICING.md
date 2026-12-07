@@ -28,3 +28,10 @@ Cenu počítá výhradně server z neměnné verze katalogu. Klient posílá jen
 ## Zveřejnění sazeb
 
 `unit_rate_disclosure`: `hidden` (výchozí) nebo `visible`. Interní náklady a marže v katalogu nejsou a do klienta se nikdy neposílají.
+
+## Ukazatele na m² (KPI)
+
+Odpověď `/api/price` obsahuje také `kpis` (`src/kpi/calculate.ts`), aby panel KPI ve 3D náhledu nemusel volat server zvlášť a aby ceník zůstal jen na serveru.
+
+- `embodiedCarbon`: emise z materiálů A1–A3 v kg CO₂e na m² zastavěné plochy. Pro každou kategorii s údaji o emisích se vezme GWP zvolené varianty × množství podle míry jejího základního řádku ceníku; přičte se `meta.other_parts_gwp_kg_co2e_per_m2` × zastavěná plocha. Varianta bez GWP se vyjmenuje v `notIncluded`, nepočítá se potichu jako nula.
+- `rent`, `energy`, `operationalCarbon`: stav `pending` s důvodem, dokud nebudou dodány sazby nájmu podle lokality a energetický model (docs/V2_ZADANI.md).

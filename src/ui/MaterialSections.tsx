@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { CatalogOption } from "@/catalog/schema";
 import type { CategoryId } from "@/catalog/ids";
 import { lowestCarbonOptionIds } from "@/catalog/carbon";
@@ -13,9 +13,8 @@ import { IconChevron } from "./icons";
 /** Skupiny kategorií v panelu. Technologie a dispozice nemají v demo seedu ceny (viz docs/ASSUMPTIONS.md). */
 const GROUPS: Array<{ id: SectionId; label: string; title: string; description: string; categories: CategoryId[] }> = [
   { id: "shell", label: "Konstrukce", title: "Konstrukce a plášť", description: "Zvolte vzhled fasády, nosnou konstrukci a podlahu.", categories: ["cladding", "structure", "floor"] },
-  { id: "roof", label: "Střecha", title: "Střecha a energie", description: "Nastavte denní světlo, skladbu střechy a fotovoltaiku.", categories: ["roof", "skylight", "photovoltaics"] },
+  { id: "roof", label: "Střecha", title: "Střecha a denní světlo", description: "Nastavte denní světlo a skladbu střechy.", categories: ["roof", "skylight"] },
   { id: "fixtures", label: "Vrata a okna", title: "Vrata a okna", description: "Vyberte provedení nakládacích doků, vjezdů a oken.", categories: ["dock", "drive_in", "window"] },
-  { id: "technology", label: "Technologie", title: "Vytápění a osvětlení", description: "Doplňte technické vybavení haly a kanceláří.", categories: ["heating_hall", "heating_office", "lighting"] },
   { id: "layout", label: "Dispozice", title: "Vnitřní uspořádání", description: "Přizpůsobte členění prostoru svému provozu.", categories: ["partition"] },
 ];
 
@@ -24,7 +23,7 @@ export function MaterialNavigation() {
   const setSection = useUiStore((s) => s.setOpenSection);
   const active = Math.max(0, GROUPS.findIndex((group) => group.id === section));
   return <div className="equipment-navigation">
-    <div className="equipment-location"><span>Vybavení haly</span><span>Část {active + 1} z {GROUPS.length}</span></div>
+    <div className="equipment-location"><span>Materiály</span><span>Část {active + 1} z {GROUPS.length}</span></div>
     <div className="equipment-tabs" role="tablist" aria-label="Části vybavení">
       {GROUPS.map((group, index) => <button key={group.id} type="button" role="tab"
         id={`equipment-tab-${group.id}`} aria-controls={`equipment-panel-${group.id}`} aria-selected={index === active}
@@ -80,10 +79,13 @@ function Detail({ option }: { option: CatalogOption }) {
     ["GWP A1–A3", d.gwp_kg_co2e !== null ? `${d.gwp_kg_co2e.toLocaleString("cs-CZ")} kg CO₂e na jednotku` : null],
   ];
   const shown = rows.filter(([, v]) => v);
+  // Obsah detailu se vykreslí až po rozbalení: karet je desítky a přepínání voleb je tak lehčí.
+  const [open, setOpen] = useState(false);
   if (shown.length === 0 && !d.note_cs && !d.epd_url) return null;
   return (
-    <details className="text-sm">
+    <details className="text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Detail</summary>
+      {open && <>
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {shown.map(([k, v]) => (
           <div key={k} className="col-span-2 grid grid-cols-subgrid">
@@ -98,11 +100,12 @@ function Detail({ option }: { option: CatalogOption }) {
           Zdroj EPD (nový panel)
         </a>
       )}
+      </>}
     </details>
   );
 }
 
-function CategoryBlock({ categoryId, initiallyOpen = false }: { categoryId: CategoryId; initiallyOpen?: boolean }) {
+export function CategoryBlock({ categoryId, initiallyOpen = false }: { categoryId: CategoryId; initiallyOpen?: boolean }) {
   const catalog = useConfigStore((s) => s.catalog);
   const config = useConfigStore((s) => s.config);
   const set = useConfigStore((s) => s.setParameter);
@@ -128,7 +131,7 @@ function CategoryBlock({ categoryId, initiallyOpen = false }: { categoryId: Cate
   }, [catalog, config, categoryId, current, options]);
   const lowestCarbon = lowestCarbonOptionIds(options, categoryId, new Set(blocked.keys()));
 
-  const show = (view: "interior" | "top" | "perspective") => {
+  const show = (view: "interior" | "top" | "perspective" | "office") => {
     ui.setRoofHidden(false);
     ui.setViewPreset(view);
   };
@@ -228,11 +231,6 @@ export function MaterialSections() {
             <CategoryBlock key={c} categoryId={c} initiallyOpen={group.id !== "roof" && i === 0} />
           ))}
           {group.id === "roof" && <details className="equipment-model-views"><summary>Prohlédnout střechu v modelu</summary><RoofViews /></details>}
-          {(group.id === "technology" || group.id === "roof") && (
-            <p className="field-hint m-0">
-              Technologie ukazujeme jen ilustračně. Nejde o výpočet spotřeby, výroby energie ani úspor. Cena alternativ vyžaduje individuální kalkulaci.
-            </p>
-          )}
           {index < GROUPS.length - 1 && <button type="button" className="btn equipment-next-part" onClick={() => setSection(GROUPS[index + 1]!.id)}>Další část: {GROUPS[index + 1]!.label}<span aria-hidden="true">→</span></button>}
     </section>
   );

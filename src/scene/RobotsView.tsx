@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -71,7 +72,7 @@ function robotGeometry() {
 }
 
 /** Live AMRs with a loading pause and smooth turns. Animation only writes instance matrices, without React state. */
-export function Robots({ robots, live, gate }: { robots: Robot[]; live: boolean; gate: MutableRefObject<number> }) {
+function RobotsView({ robots, live, gate }: { robots: Robot[]; live: boolean; gate: MutableRefObject<number> }) {
   const body = useRef<THREE.InstancedMesh>(null);
   const metal = useRef<THREE.InstancedMesh>(null);
   const dark = useRef<THREE.InstancedMesh>(null);
@@ -150,3 +151,6 @@ export function Robots({ robots, live, gate }: { robots: Robot[]; live: boolean;
     </group>
   );
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const Robots = memo(RobotsView, propsEqualBySite);

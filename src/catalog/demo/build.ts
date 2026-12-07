@@ -119,25 +119,15 @@ const EXTRA: Array<{
   options: Array<{ id: string; name_cs: string; type_cs: string; standard?: boolean; note_cs?: string }>;
 }> = [
   {
-    category: "heating_hall",
-    name_cs: "Vytápění haly",
-    description_cs: "Temperování nebo vytápění hlavního prostoru haly. Vytápění administrativy se volí samostatně.",
+    category: "heat_source",
+    name_cs: "Zdroj tepla",
+    description_cs: "Zdroj tepla pro halu i administrativu podle diagramu energetiky. Nejde o výpočet spotřeby ani nákladů.",
     sort: 90,
     options: [
-      { id: "std", name_cs: "Temperování (standard)", type_cs: "Hala je temperována na ochranu proti zamrznutí", standard: true },
-      { id: "warm_air", name_cs: "Teplovzdušné jednotky", type_cs: "Závěsné jednotky pod střechou" },
-      { id: "radiant", name_cs: "Sálavé panely", type_cs: "Závěsné sálavé panely nad zónami", note_cs: "Kombinace s PIR izolací střechy vyžaduje požární posouzení." },
-    ],
-  },
-  {
-    category: "heating_office",
-    name_cs: "Vytápění administrativy",
-    description_cs: "Vytápění a chlazení kancelářské vestavby; nezávislé na vytápění haly.",
-    sort: 100,
-    options: [
-      { id: "std", name_cs: "Standardní vytápění", type_cs: "Podle standardu administrativy", standard: true },
-      { id: "heat_pump", name_cs: "Tepelné čerpadlo vzduch–voda", type_cs: "Venkovní jednotka u administrativy" },
-      { id: "electric", name_cs: "Elektrické vytápění", type_cs: "Přímotopné prvky" },
+      { id: "hp_ele", name_cs: "Tepelné čerpadlo + elektřina", type_cs: "Tepelná čerpadla vzduch–voda s elektrickým dohřevem", standard: true },
+      { id: "hp_czt", name_cs: "Tepelné čerpadlo + CZT", type_cs: "Tepelná čerpadla s dohřevem z centrálního zásobování teplem", note_cs: "Dostupnost CZT závisí na lokalitě." },
+      { id: "czt", name_cs: "Centrální zásobování teplem", type_cs: "Předávací stanice napojená na teplárenskou síť", note_cs: "Dostupnost CZT závisí na lokalitě." },
+      { id: "gas", name_cs: "Zemní plyn", type_cs: "Plynové kotle a teplovzdušné jednotky" },
     ],
   },
   {
@@ -159,6 +149,16 @@ const EXTRA: Array<{
       { id: "none", name_cs: "Bez fotovoltaiky", type_cs: "Střecha s rezervou pro pozdější instalaci", standard: true },
       { id: "p30", name_cs: "Fotovoltaika na 30 % střechy", type_cs: "Panely na volné ploše střechy", note_cs: "Rozsah je ilustrativní. Statika střechy se posuzuje individuálně (zatížení 25 kg/m²)." },
       { id: "p60", name_cs: "Fotovoltaika na 60 % střechy", type_cs: "Panely na většině volné plochy střechy", note_cs: "Rozsah je ilustrativní. Statika střechy se posuzuje individuálně (zatížení 25 kg/m²)." },
+    ],
+  },
+  {
+    category: "battery",
+    name_cs: "Bateriové úložiště",
+    description_cs: "Stacionární úložiště elektřiny, například pro fotovoltaiku nebo nabíjení. Kapacita se navrhuje individuálně.",
+    sort: 125,
+    options: [
+      { id: "none", name_cs: "Bez baterie", type_cs: "Bez stacionárního úložiště energie", standard: true },
+      { id: "storage", name_cs: "Bateriové úložiště", type_cs: "Kontejnerové úložiště u haly", note_cs: "Kapacita a umístění se určují individuálně." },
     ],
   },
   {
@@ -271,10 +271,16 @@ rules.push(
   rule("R-LOG-PV-ROOF", "logistics", "roof", "forbidden_combination", "roof=roof.v4&photovoltaics=photovoltaics.p60", "Dřevěná střešní konstrukce nenese 60 % fotovoltaiky (demo pravidlo)."),
   rule("R-PRD-PV-ROOF", "production", "roof", "forbidden_combination", "roof=roof.v4&photovoltaics=photovoltaics.p60", "Dřevěná střešní konstrukce nenese 60 % fotovoltaiky (demo pravidlo)."),
   rule("R-CTY-PV-ROOF", "city_logistics", "roof", "forbidden_combination", "roof=roof.v4&photovoltaics=photovoltaics.p30", "Dřevěná střešní konstrukce vyžaduje samostatné statické posouzení fotovoltaiky (demo pravidlo)."),
-  rule("R-LOG-RAD-PIR", "logistics", "roof", "forbidden_combination", "roof=roof.v2&heating_hall=heating_hall.radiant", "Sálavé panely nelze kombinovat s PIR izolací střechy bez požárního posouzení (demo pravidlo)."),
-  rule("R-PRD-RAD-PIR", "production", "roof", "forbidden_combination", "roof=roof.v2&heating_hall=heating_hall.radiant", "Sálavé panely nelze kombinovat s PIR izolací střechy bez požárního posouzení (demo pravidlo)."),
-  rule("R-CTY-RAD-PIR", "city_logistics", "roof", "forbidden_combination", "roof=roof.v2&heating_hall=heating_hall.radiant", "Sálavé panely nelze kombinovat s PIR izolací střechy bez požárního posouzení (demo pravidlo)."),
 );
+
+// Energetika a lokalita (verze 2): demo meze počtů nabíjecích míst a zaměstnanců.
+for (const [pid, code] of [["logistics", "LOG"], ["production", "PRD"], ["city_logistics", "CTY"]] as const) {
+  rules.push(
+    rule(`R-${code}-EVC-MAX`, pid, "car_chargers", "max", "40", "Nejvýše 40 nabíjecích míst pro osobní auta (demo pravidlo)."),
+    rule(`R-${code}-EVT-MAX`, pid, "truck_chargers", "max", "12", "Nejvýše 12 nabíjecích míst pro nákladní auta (demo pravidlo)."),
+    rule(`R-${code}-EMP-MAX`, pid, "employees", "max", "5000", "Počet zaměstnanců může být nejvýše 5 000 (demo pravidlo)."),
+  );
+}
 
 // Půdorys L: rozměry výřezu (demo meze); ramena haly navíc hlídá kód (nejméně 24 m).
 for (const [pid, code] of [["logistics", "LOG"], ["production", "PRD"], ["city_logistics", "CTY"]] as const) {
@@ -287,7 +293,7 @@ for (const [pid, code] of [["logistics", "LOG"], ["production", "PRD"], ["city_l
 }
 
 const catalogCandidate = {
-  version_id: "demo-2026-11-20",
+  version_id: "demo-2026-11-30",
   meta: {
     schema_version: 1 as const,
     template_version: "0.1-demo",
@@ -306,6 +312,10 @@ const catalogCandidate = {
     ],
     source_note_cs:
       "Seed z dodaného HTML katalogu materiálů (Panattoni-Materials-Configurator.html). Ceny jsou odhady za m² nebo kus ze zdrojového souboru, nikoli schválený ceník.",
+    // Zdrojové HTML: OTHER_GWP = 73.6 kg CO₂e/m² GFA, ostatní části stavby z LCA referenční haly.
+    other_parts_gwp_kg_co2e_per_m2: 73.6,
+    other_parts_gwp_source_cs:
+      "LCA haly A, Panattoni Park Ostrov nad Ohří North (Grinity, 12/2025), převzato ze zdrojového HTML katalogu",
   },
   categories: categories.map(({ _src: _omit, ...c }) => c),
   products: [

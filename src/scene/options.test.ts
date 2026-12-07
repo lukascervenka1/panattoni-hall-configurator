@@ -3,8 +3,11 @@ import { DEFAULT_LOOK, LOOK_KEYS, effectOf, resolveLook } from "./options";
 import {
   PV_CELL,
   layoutGirders,
-  layoutHallHeating,
-  layoutOfficeHeatPump,
+  layoutHeatPumps,
+  layoutEnergy,
+  layoutSurroundings,
+  batteryPad,
+  ENERGY,
   layoutPartitions,
   layoutPv,
   layoutRackParts,
@@ -72,15 +75,13 @@ describe("vzhled voleb", () => {
 });
 
 describe("pravidla voleb (M2)", () => {
-  it("městská logistika nemá 60 % fotovoltaiky; dřevěná střecha se nesmí s FV; PIR se nesmí se sálavými panely", () => {
+  it("městská logistika nemá 60 % fotovoltaiky; dřevěná střecha se nesmí s FV", () => {
     const city = configFor("city_logistics");
     expect(validateConfig(withParameter(city, "photovoltaics", "photovoltaics.p30"), publicCatalog).ok).toBe(true);
     expect(validateConfig(withParameter(city, "photovoltaics", "photovoltaics.p60"), publicCatalog).issues.map((i) => i.code)).toContain("option_unavailable");
     const logisticsPv = patch(configFor(), { roof: "roof.v4", photovoltaics: "photovoltaics.p60" });
     expect(validateConfig(logisticsPv, publicCatalog).issues.map((i) => i.code)).toContain("forbidden_combination");
     expect(validateConfig(patch(configFor(), { roof: "roof.v4", photovoltaics: "photovoltaics.p30" }), publicCatalog).ok).toBe(true);
-    const rad = patch(configFor(), { roof: "roof.v2", heating_hall: "heating_hall.radiant" });
-    expect(validateConfig(rad, publicCatalog).issues.map((i) => i.message_cs).join(" ")).toMatch(/PIR/);
   });
 
   it("normalizace nahradí nedostupnou volbu výchozí", () => {
@@ -91,7 +92,7 @@ describe("pravidla voleb (M2)", () => {
   it("cena: standardní technologie je 0, alternativy vyžadují individuální kalkulaci", () => {
     const std = computePrice(configFor(), DEMO_CATALOG);
     if (std.status !== "ok") throw new Error("očekávána cena");
-    for (const cat of ["heating_hall", "heating_office", "lighting", "photovoltaics", "partition"]) {
+    for (const cat of ["heat_source", "lighting", "photovoltaics", "battery", "partition"]) {
       expect(std.lines.find((l) => l.categoryId === cat)).toMatchObject({ status: "priced", amountCents: 0 });
     }
     const alt = computePrice(patch(configFor(), { photovoltaics: "photovoltaics.p30", partition: "partition.split2" }), DEMO_CATALOG);
@@ -168,17 +169,38 @@ describe("rozvržení příček, vazníků, FV a vytápění", () => {
     expect(footprintAreaM2(c.dimensions)).toBeGreaterThan(0);
   });
 
-  it.each(CONFIGS.map((c, i) => [i, c] as const))("vytápění haly visí uvnitř půdorysu pod střechou; administrativa má venkovní jednotku (#%i)", (_i, c) => {
-    expect(layoutHallHeating(c, "std")).toEqual([]);
-    for (const kind of ["warm_air", "radiant"] as const) {
-      const items = layoutHallHeating(c, kind);
-      expect(items.length).toBeGreaterThan(0);
-      for (const h of items) {
-        expect(pointInFootprint(c.dimensions, h.x, h.z)).toBe(true);
-        expect(h.y).toBeLessThan(c.dimensions.clearHeightM);
+  it.each(CONFIGS.map((c, i) => [i, c] as const))("tepelná čerpadla stojí venku u čelní fasády i bez administrativy (#%i)", (_i, c) => {
+    for (const cfg of [c, patch(c, { office_enabled: false })]) {
+      const units = layoutHeatPumps(cfg);
+      expect(units.length).toBe(2);
+      for (const u of units) {
+        expect(u.z).toBeGreaterThan(cfg.dimensions.widthM / 2);
+        expect(Math.abs(u.x)).toBeLessThanOrEqual(cfg.dimensions.lengthM / 2);
       }
     }
-    for (const u of layoutOfficeHeatPump(c)) expect(u.z).toBeGreaterThan(c.dimensions.widthM / 2);
     expect(layoutRackParts(layoutRacks(c).racks, 8).uprights.length).toBeGreaterThan(0);
+  });
+
+  it.each(CONFIGS.map((c, i) => [i, c] as const))("energetika: nabíječky u stání a na manipulační ploše, baterie mimo halu a cesty (#%i)", (_i, c) => {
+    const cfg = patch(c, { car_chargers: 6, truck_chargers: 3 });
+    const site = layoutSurroundings(cfg);
+    const e = layoutEnergy(cfg, site, true);
+    expect(e.carChargers.length).toBe(6);
+    for (const p of e.carChargers) {
+      expect(p.z >= site.parking.z0 && p.z <= site.parking.z1).toBe(true);
+      expect(site.stalls.some((s) => Math.abs(s.x - p.x) < 1e-6)).toBe(true);
+    }
+    expect(new Set(e.carChargers.map((p) => `${p.x}:${p.z}`)).size).toBe(6);
+    expect(e.truckChargers.length).toBeLessThanOrEqual(3);
+    for (const t of e.truckChargers) {
+      expect(t.z).toBeCloseTo(site.apron.z0 + ENERGY.truckCharger.edgeM, 6);
+      for (const u of e.truckChargers) if (u !== t) expect(Math.abs(u.x - t.x)).toBeGreaterThanOrEqual(ENERGY.truckCharger.minPitchM);
+    }
+    const pad = batteryPad(cfg);
+    expect(e.battery).not.toBeNull();
+    expect(pad.x0).toBeGreaterThan(site.serviceRoad.x1);
+    for (const tree of site.trees) expect(tree.x > pad.x0 - 1 && tree.x < pad.x1 + 1 && tree.z > pad.z0 - 1 && tree.z < pad.z1 + 1).toBe(false);
+    expect(layoutEnergy(cfg, site, false).battery).toBeNull();
+    expect(layoutEnergy(patch(c, { car_chargers: 0, truck_chargers: 0 }), site, false)).toMatchObject({ carChargers: [], truckChargers: [] });
   });
 });

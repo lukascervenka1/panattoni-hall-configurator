@@ -11,6 +11,7 @@ import { withParameter, type HallConfig } from "../schema/config";
 import { createConfigFromProduct } from "../schema/defaults";
 import { normalizeConfig } from "../rules/normalize";
 import { configForOfficeFloors } from "../rules/office";
+import { normalizeBearing } from "@/site/geo";
 
 export interface ConfigState {
   catalog: PublicCatalog;
@@ -18,6 +19,8 @@ export interface ConfigState {
   setProduct: (productId: string) => void;
   setParameter: (id: ParameterId, value: number | boolean | string) => void;
   setOfficeFloors: (floors: HallConfig["office"]["floors"]) => void;
+  /** Poloha haly na mapě (null = ilustrativní okolí). Azimut se normalizuje do 0–360°. */
+  setLocation: (location: HallConfig["site"]["location"]) => void;
 }
 
 export function createConfigStore(catalog: PublicCatalog, productId?: string): StoreApi<ConfigState> {
@@ -25,9 +28,16 @@ export function createConfigStore(catalog: PublicCatalog, productId?: string): S
   return createStore<ConfigState>((set) => ({
     catalog,
     config: normalizeConfig(createConfigFromProduct(catalog, first), catalog),
-    setProduct: (id) => set((s) => ({ config: normalizeConfig(createConfigFromProduct(s.catalog, id), s.catalog) })),
+    // Lokalita a klient patří zákazníkovi, ne konceptu: změna konceptu je zachová.
+    setProduct: (id) => set((s) => ({ config: normalizeConfig({ ...createConfigFromProduct(s.catalog, id), site: s.config.site }, s.catalog) })),
     setParameter: (id, value) =>
       set((s) => ({ config: normalizeConfig(withParameter(s.config, id, value), s.catalog) })),
+    setLocation: (location) => set((s) => ({
+      config: {
+        ...s.config,
+        site: { ...s.config.site, location: location ? { ...location, bearingDeg: normalizeBearing(location.bearingDeg) } : null },
+      },
+    })),
     setOfficeFloors: (floors) => set((s) => {
       const config = configForOfficeFloors(s.config, s.catalog, floors);
       return config ? { config } : s;

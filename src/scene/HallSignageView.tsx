@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { HallConfig } from "@/configurator/schema/config";
 import { DEMO_GEOMETRY } from "@/configurator/calculations/constants";
@@ -19,8 +20,11 @@ function RaisedSign({ sign, config }: { sign: HallSign; config: HallConfig }) {
 }
 
 /** Inherits wall construction and section clipping. Only the original letters and emblem are extruded. */
-export function HallSignage({ config }: { config: HallConfig }) {
+function HallSignageView({ config }: { config: HallConfig }) {
   const signature = JSON.stringify([config.dimensions, config.openings, config.office]);
   const signs = useMemo(() => layoutHallSigns(config), [signature]); // eslint-disable-line react-hooks/exhaustive-deps
   return <group>{signs.map((sign) => <RaisedSign key={sign.facade} sign={sign} config={config} />)}</group>;
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const HallSignage = memo(HallSignageView, propsEqualBySite);

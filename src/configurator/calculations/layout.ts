@@ -230,21 +230,11 @@ function placeArchitecturalOpenings(config: Pick<HallConfig, "dimensions" | "ope
 
   const office = officeLayout(config);
   if (office) {
-    const nFront = Math.floor(office.widthM / G.window.pitchM);
-    const nSide = Math.floor(office.depthM / G.window.pitchM);
     const frame = columnFrame(d);
-    const frontU = clearOfColumns(
-      Array.from({ length: nFront }, (_, i) => G.window.pitchM * (i + 0.5)),
-      frame.xs.map((x) => x + d.lengthM / 2),
-      G.window.widthM,
-      { min: 0, max: office.widthM },
-    );
-    const sideU = clearOfColumns(
-      Array.from({ length: nSide }, (_, i) => d.widthM - G.window.pitchM * (i + 0.5)),
-      frame.zs.map((z) => z + d.widthM / 2),
-      G.window.widthM,
-      { min: d.widthM - office.depthM, max: d.widthM },
-    );
+    const frontU = ribbonCenters({ min: 0, max: office.widthM }, frame.xs.map((x) => x + d.lengthM / 2));
+    const sideU = ribbonCenters({ min: d.widthM - office.depthM, max: d.widthM }, frame.zs.map((z) => z + d.widthM / 2)).reverse();
+    const nFront = frontU.length;
+    const nSide = sideU.length;
     for (let f = 0; f < office.floors; f++) {
       const sill = f * G.office.floorHeightM + G.window.sillM;
       for (let i = 0; i < nFront; i++) {
@@ -459,6 +449,28 @@ const WINDOW_COLUMN_CLEARANCE_M = 0.3 + 0.25;
  * Posune středy oken tak, aby žádné nebylo před sloupem. Počet oken se nemění (počet i plocha vstupují do ceny),
  * posouvá se jen o nejmenší nutnou vzdálenost, přednostně na stranu, kde je v administrativě místo.
  */
+/**
+ * Středy oken v pásu podél úseku fasády: úsek se rozdělí sloupy konstrukce, v každém poli stojí okna těsně vedle sebe
+ * (rozteč `G.window.pitchM`) s odstupem od sloupu a rohu a pole se vycentruje.
+ */
+export function ribbonCenters(span: { min: number; max: number }, columnsU: number[]): number[] {
+  const w = G.window.widthM;
+  const pitch = G.window.pitchM;
+  const inner = columnsU.filter((u) => u > span.min + 1e-6 && u < span.max - 1e-6).sort((a, b) => a - b);
+  const cuts = [span.min, ...inner, span.max];
+  const out: number[] = [];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i]! + WINDOW_COLUMN_CLEARANCE_M;
+    const b = cuts[i + 1]! - WINDOW_COLUMN_CLEARANCE_M;
+    if (b - a < w) continue;
+    const n = Math.floor((b - a - w) / pitch + 1e-9) + 1;
+    const used = w + (n - 1) * pitch;
+    const first = a + (b - a - used) / 2 + w / 2;
+    for (let k = 0; k < n; k++) out.push(Math.round((first + k * pitch) * 1000) / 1000);
+  }
+  return out;
+}
+
 function clearOfColumns(centers: number[], columnsU: number[], windowW: number, range: { min: number; max: number }): number[] {
   const need = windowW / 2 + WINDOW_COLUMN_CLEARANCE_M;
   return centers.map((c0) => {

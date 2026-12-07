@@ -11,6 +11,8 @@ import { isWebGLAvailable } from "@/scene/webgl";
 import { useSceneValue, usePrefersReducedMotion } from "./hooks";
 import { Plan2D } from "./Plan2D";
 import { ViewToolbar } from "./ViewToolbar";
+import { KpiPanel } from "./KpiPanel";
+import type { PriceState } from "./usePrice";
 import { fmtM2, fmtNum } from "./format";
 
 // Three.js se načítá odděleně a jen na klientu: úvodní bundle stránky zůstává malý a SSR nepotřebuje WebGL.
@@ -50,7 +52,7 @@ function NoThreeD({ reason, onRetry }: { reason: "unsupported" | "lost" | "error
   );
 }
 
-export function Viewport() {
+export function Viewport({ price }: { price: PriceState }) {
   const catalog = useConfigStore((s) => s.catalog);
   const liveConfig = useConfigStore((s) => s.config);
   // Posuvník zůstane plynulý: těžká 3D scéna se přepočítá s malým zpožděním.
@@ -97,6 +99,7 @@ export function Viewport() {
 
   const look = useMemo(() => resolveLook(config.selections, catalog), [config.selections, catalog]);
   const quantities = computeQuantities(liveConfig);
+  const busyBackdrop = ui.viewPreset === "interior" || liveConfig.site.location !== null;
   const product = catalog.products.find((p) => p.product_id === liveConfig.productId);
 
   let body;
@@ -142,6 +145,7 @@ export function Viewport() {
           reducedMotion={reduced}
           live={ui.live && !reduced}
           siteVisible={ui.siteVisible}
+          location={liveConfig.site.location}
           onReady={() => setReady(true)}
           fixedPose={fixedPose}
           debug={debug}
@@ -151,17 +155,25 @@ export function Viewport() {
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden" data-testid="viewport">
+    <div
+      className="relative h-full w-full overflow-hidden"
+      data-testid="viewport"
+      // Popisky ve 3D se řídí scénou: večer světlý text, v interiéru podklad pod ukazateli (docs/DESIGN.md).
+      data-tone={ui.night ? "night" : "day"}
+      // Podklad pod popisky tam, kde je za nimi členitá scéna: interiér a letecký snímek skutečného místa.
+      data-backdrop={busyBackdrop || undefined}
+    >
       {body}
       {webgl && !lost && !failed && !ready && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-surface-2 text-sm text-muted" role="status" aria-live="polite">
           Připravuji staveniště…
         </div>
       )}
-      {webgl && !lost && !failed && ready && ui.viewPreset === "interior" && <div className="stage-scrim" aria-hidden="true" />}
+      {webgl && !lost && !failed && ready && busyBackdrop && <div className="stage-scrim" aria-hidden="true" />}
+      {webgl && !lost && !failed && ready && <KpiPanel state={price} />}
       {webgl && !lost && !failed && ready && <div className="stage-toolbar"><ViewToolbar /></div>}
       {webgl && !lost && !failed && ready && <div className="stage-caption">
-        <div><p className="scene-context">{ui.siteVisible ? "Ilustrativní areál" : "Váš prostor ve 3D"}</p><h2>{product?.name_cs}</h2></div>
+        <div><p className="scene-context">{liveConfig.site.location ? "Na skutečném místě (letecký snímek © ČÚZK)" : ui.siteVisible ? "Ilustrativní areál" : "Váš prostor ve 3D"}</p><h2>{product?.name_cs}</h2></div>
         <dl className="scene-stats">
           <div><dt>Zastavěná plocha</dt><dd>{fmtM2(quantities.footprintAreaM2)}</dd></div>
           <div><dt>Délka × šířka</dt><dd>{fmtNum(liveConfig.dimensions.lengthM)} × {fmtNum(liveConfig.dimensions.widthM)} <span>m</span></dd></div>

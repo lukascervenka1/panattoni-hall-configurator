@@ -1,67 +1,130 @@
-/** Illustrative service operations, driven by a shared clock with the actual gate shutters. */
+/**
+ * Ilustrativní obsluha vjezdových vrat dodávkami; vrata i dodávka běží podle stejných hodin.
+ *
+ * Dodávka přijede po silnici (pravý pruh od východu), odbočí vpravo na obslužnou komunikaci, zajede vraty do haly,
+ * postojí a vycouvá obloukem přímo do odjezdového pruhu (zádí proti směru jízdy), takže míří k silnici a nikde
+ * se neotáčí na místě ani nevjíždí do protisměru. Pak odjede doleva po silnici na východ. Vrata se otevřou těsně
+ * před příjezdem a zavřou se, až dodávka vycouvá. Oblouk couvání (poloměr 5,5 m) začíná ještě ve vratech; karoserie
+ * se do otvoru 4 m vejde (ověřuje test).
+ */
 import type { HallConfig } from "@/configurator/schema/config";
 import { notchOf, placeOpenings } from "@/configurator/calculations/layout";
 import { layoutSurroundings } from "./layout";
-import { accessLanes, makePath, poseAt, type Path } from "./traffic";
+import { accessLanes, driveProfile, lanes, makePath, poseAt, profileAt, type DriveProfile, type Path } from "./traffic";
+
+export const SERVICE = {
+  /** Cestovní rychlost na silnici a limit v areálu (m/s). */
+  roadSpeed: 10,
+  yardSpeed: 6,
+  reverseSpeed: 2.2,
+  /** Poloměr oblouku při couvání z vrat do odjezdového pruhu (střed vozidla, m). */
+  reverseRadiusM: 5.5,
+  /** Střed vozidla do této vzdálenosti od líce fasády prochází otvorem vrat (polovina délky dodávky). */
+  doorwayM: 2.5,
+  dwellS: 7,
+  gapS: 5,
+  shutterS: 1.5,
+  /** Jak daleko od obslužné komunikace se dodávka na silnici objeví a zmizí (m). */
+  roadReachM: 110,
+} as const;
 
 export interface ServiceOperation {
   id: string;
-  kind: "truck" | "van";
+  kind: "van";
+  /** Líc fasády s vraty a osa vrat. */
   x: number;
   z: number;
-  path?: Path;
-  outPath?: Path;
-  returnPath?: Path;
+  inPath: Path;
+  revPath: Path;
+  outPath: Path;
+  inProfile: DriveProfile;
+  revProfile: DriveProfile;
+  outProfile: DriveProfile;
+  /** Čas příjezdu, kdy přední část dodávky dosáhne vrat (ta už musí být otevřená). */
+  tDoor: number;
+  /** Konec couvání: vrata se pak zavřou. */
+  tClose: number;
+  /** Délka celého cyklu včetně pauzy, kdy dodávka není vidět. */
+  cycle: number;
+  /** Posun hodin (bez společného řízení se dodávky střídají). */
+  offsetS: number;
 }
 
-export function gateCycle(time: number, index: number) {
-  const t = ((time + index * 5) % 28 + 28) % 28;
-  // Waiting → shutter opening → approach and entry → inside → reverse exit → closing.
-  const open = t < 1 ? 0 : t < 2.5 ? (t - 1) / 1.5 : t < 23 ? 1 : t < 24.5 ? 1 - (t - 23) / 1.5 : 0;
-  const progress = t < 3 ? 0 : t < 11 ? (t - 3) / 8 : t < 15 ? 1 : t < 23 ? 1 - (t - 15) / 8 : 0;
-  return { open, progress };
-}
-
-export function buildServiceOperations(config: HallConfig, dockHouse: boolean): ServiceOperation[] {
+export function buildServiceOperations(config: HallConfig, _dockHouse: boolean, roadEndX?: number): ServiceOperation[] {
   const { lengthM: L, widthM: W } = config.dimensions;
   const { nz } = notchOf(config.dimensions);
   const layout = layoutSurroundings(config);
-  const roadZ = layout.road.z0;
-  const access = accessLanes(layout.serviceRoad);
-  const openings = placeOpenings(config);
-  const out: ServiceOperation[] = [];
-  // Kamiony u doků jsou samostatné (dockTrucks.ts); zde zůstávají dodávky u vjezdových vrat.
-  for (const o of openings.filter((o) => o.kind === "driveIn").slice(0, 3)) {
-    const z = W / 2 - nz - o.centerU;
-    out.push({ id: o.id, kind: "van", x: L / 2, z,
-      path: makePath([[access.inbound, roadZ - 14], [access.inbound, z + 7], [access.inbound + 3, z + 7], [access.inbound + 3, z], [L / 2 - 7, z]], 2),
-      outPath: makePath([[L / 2 - 7, z], [access.outbound, z], [access.outbound, roadZ - 14]], 2),
-      returnPath: makePath([[access.outbound, roadZ - 14], [access.outbound, roadZ - 10], [access.inbound, roadZ - 10], [access.inbound, roadZ - 14]], 2),
+  const { road, serviceRoad } = layout;
+  const lane = lanes(road);
+  const access = accessLanes(serviceRoad);
+  const far = Math.min((roadEndX ?? layout.plot.x1 + 20) - 5, serviceRoad.x1 + SERVICE.roadReachM);
+  const yard = (_x: number, z: number) => (z < road.z0 - 0.5 ? SERVICE.yardSpeed : SERVICE.roadSpeed);
+  const wall = L / 2;
+  const r = SERVICE.reverseRadiusM;
+  // Stání v hale: tak hluboko, aby úsek k místu obratu měl dvojnásobek poloměru (makePath jinak oblouk zmenší).
+  const inside = access.outbound - 2 * r;
+  return placeOpenings(config)
+    .filter((o) => o.kind === "driveIn")
+    .slice(0, 3)
+    .map((o, index) => {
+      const z = W / 2 - nz - o.centerU;
+      const inPath = makePath([[far, lane.west], [access.inbound, lane.west], [access.inbound, z], [inside, z]], 6);
+      const revPath = makePath([[inside, z], [access.outbound, z], [access.outbound, z - 2 * r]], r);
+      const outPath = makePath([[access.outbound, z - 2 * r], [access.outbound, lane.east], [far, lane.east]], 6);
+      const inProfile = driveProfile(inPath, { cruise: SERVICE.roadSpeed, start: SERVICE.roadSpeed, end: 0, cap: yard });
+      const revProfile = driveProfile(revPath, { cruise: SERVICE.reverseSpeed, accel: 1, decel: 1 });
+      const outProfile = driveProfile(outPath, { cruise: SERVICE.roadSpeed, start: 0, end: SERVICE.roadSpeed, cap: yard });
+      const tDoor = timeAt(inProfile, inPath.length - (wall - inside) - SERVICE.doorwayM - 0.5);
+      const tClose = inProfile.duration + SERVICE.dwellS + revProfile.duration;
+      const cycle = tClose + outProfile.duration + SERVICE.gapS;
+      return { id: o.id, kind: "van" as const, x: wall, z, inPath, revPath, outPath, inProfile, revProfile, outProfile, tDoor, tClose, cycle, offsetS: index * 20 };
     });
-  }
-  return out;
 }
 
-export function servicePose(operation: ServiceOperation, time: number) {
-  if (operation.kind === "truck") return { x: operation.x, z: operation.z, rotY: Math.PI };
-  const index = Number(operation.id.split("-").at(-1)) - 1;
-  const { progress } = gateCycle(time, index);
-  const phase = ((time + index * 5) % 28 + 28) % 28;
-  if (phase >= 23 && operation.returnPath) {
-    const pose = poseAt(operation.returnPath, operation.returnPath.length * (phase - 23) / 5);
-    return { x: pose.x, z: pose.z, rotY: pose.heading };
+/** Čas, kdy profil dosáhne vzdálenosti `s` (bisekce; profil je neklesající). */
+function timeAt(p: DriveProfile, s: number): number {
+  let lo = 0;
+  let hi = p.duration;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (profileAt(p, mid) < s) lo = mid;
+    else hi = mid;
   }
-  if (phase >= 15 && phase < 23 && operation.outPath) {
-    const s = operation.outPath.length * (1 - progress);
-    const pose = poseAt(operation.outPath, s);
-    // Reverse straight out of the gate, then turn into the separate outbound lane.
-    const straight = operation.outPath.pts[1]![0] - operation.outPath.pts[0]![0];
-    const blend = Math.max(0, Math.min(1, (s - straight) / 5));
-    const reverse = pose.heading + Math.PI;
-    const d = Math.atan2(Math.sin(pose.heading - reverse), Math.cos(pose.heading - reverse));
-    return { x: pose.x, z: pose.z, rotY: reverse + d * blend };
+  return hi;
+}
+
+function phaseOf(op: ServiceOperation, time: number) {
+  return (((time + op.offsetS) % op.cycle) + op.cycle) % op.cycle;
+}
+
+/** Otevření vrat 0–1 ve stejném čase, v jakém jede dodávka. */
+export function gateCycle(op: ServiceOperation, time: number) {
+  const u = phaseOf(op, time);
+  const opensAt = op.tDoor - SERVICE.shutterS - 0.5;
+  const ramp = (x: number) => Math.min(1, Math.max(0, x / SERVICE.shutterS));
+  return { open: u < op.tClose ? ramp(u - opensAt) : 1 - ramp(u - op.tClose - 0.3) };
+}
+
+export function servicePose(op: ServiceOperation, time: number) {
+  const u = phaseOf(op, time);
+  const tIn = op.inProfile.duration;
+  const hidden = { visible: false, x: 0, z: 0, rotY: 0, moving: false, reversing: false };
+  if (u < tIn) {
+    const p = poseAt(op.inPath, profileAt(op.inProfile, u));
+    return { visible: true, x: p.x, z: p.z, rotY: p.heading, moving: true, reversing: false };
   }
-  const pose = poseAt(operation.path!, operation.path!.length * progress);
-  // The delivery vehicle reverses along its entry route, retaining its orientation.
-  return { x: pose.x, z: pose.z, rotY: pose.heading };
+  if (u < tIn + SERVICE.dwellS) {
+    const p = poseAt(op.inPath, op.inPath.length);
+    return { visible: true, x: p.x, z: p.z, rotY: p.heading, moving: false, reversing: false };
+  }
+  if (u < op.tClose) {
+    // Couvá obloukem: vozidlo míří opačně, než se pohybuje.
+    const p = poseAt(op.revPath, profileAt(op.revProfile, u - tIn - SERVICE.dwellS));
+    return { visible: true, x: p.x, z: p.z, rotY: p.heading + Math.PI, moving: true, reversing: true };
+  }
+  if (u < op.tClose + op.outProfile.duration) {
+    const p = poseAt(op.outPath, profileAt(op.outProfile, u - op.tClose));
+    return { visible: true, x: p.x, z: p.z, rotY: p.heading, moving: true, reversing: false };
+  }
+  return hidden;
 }

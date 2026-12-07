@@ -62,6 +62,27 @@ export function ConceptSection({ embedded = false }: { embedded?: boolean }) {
   );
 }
 
+/* ------------------------------------------------------------------ klient */
+
+export function EmployeesField() {
+  const catalog = useConfigStore((s) => s.catalog);
+  const config = useConfigStore((s) => s.config);
+  const set = useConfigStore((s) => s.setParameter);
+  const r = ruleRange(catalog, config.productId, "employees");
+  return (
+    <ParameterField
+      label="Počet zaměstnanců"
+      unit="osob"
+      value={config.site.employees}
+      min={r.min ?? 0}
+      max={r.max ?? 5000}
+      step={r.step ?? 1}
+      onChange={(v) => set("employees", v)}
+      hint="Pomůže navrhnout zázemí a parkování. Do modelu ani ceny se zatím nepromítá."
+    />
+  );
+}
+
 /* ------------------------------------------------------------------ tvar půdorysu */
 
 function ShapeIcon({ kind }: { kind: "rect" | "L" }) {

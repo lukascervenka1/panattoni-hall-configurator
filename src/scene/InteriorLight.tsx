@@ -31,7 +31,8 @@ const material = (ref: MutableRefObject<Mat | null>) => (
  */
 export function LightShafts({ geometry, night, gate }: { geometry: THREE.BufferGeometry | null; night: boolean; gate: MutableRefObject<number> }) {
   const mat = useRef<Mat>(null);
-  useGlow(mat, night ? 0 : 1, gate);
+  // Jen jemný náznak: na fotografiích skutečných hal nejsou paprsky vidět, halu prosvětlují svítidla.
+  useGlow(mat, night ? 0 : 0.35, gate);
   if (!geometry) return null;
   return <mesh geometry={geometry} renderOrder={2}>{material(mat)}</mesh>;
 }

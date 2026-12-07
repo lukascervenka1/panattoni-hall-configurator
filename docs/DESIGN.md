@@ -39,3 +39,12 @@ Impeccable 4.10.0 je dostupný projektově pro Claude Code v `.claude/skills/imp
 Krok Vybavení má pět viditelných částí (Konstrukce, Střecha, Vrata a okna, Technologie, Dispozice) a vždy jednu rozbalenou kategorii s aktuální volbou v záhlaví. Na mobilu se navigace drží pod 3D náhledem; při nízkém displeji náhled odroluje, aby nezakryl ovládání. Cenový blok při editaci používá kompaktní sazbu a zachovává označení dílčího součtu, DPH i individuální kalkulace.
 
 Zelený SVG lísteček a štítek „Nejnižší uhlíková stopa“ porovnávají uvedené hodnoty GWP A1–A3 dostupných aktivních variant v jedné kategorii (`src/catalog/carbon.ts`). Nejde o porovnání rozdílných materiálových kategorií ani emise celé stavby. Při shodném minimu se označí všechny nejnižší varianty. Chybějící údaj není nula; bez alespoň dvou platných různých hodnot se štítek nevytvoří. U vybrané varianty je lísteček viditelný i ve sbaleném záhlaví. Tooltip uvádí hodnotu a rozsah porovnání, popisek pod nabídkou vysvětluje, že jde o nejnižší uvedené GWP mezi dostupnými variantami kategorie.
+
+## Panel KPI ve 3D náhledu
+
+Vlevo nahoře v 3D náhledu jsou čtyři ukazatele na m² (nájem, energie, emise z provozu, emise z materiálů): malý popisek, menší hodnota (16 px) s jednotkou a pod ní stav („čeká na sazbu“, „demo · A1–A3“). Na desktopu a tabletu tvoří mřížku 2 × 2, aby nekolidovala s nástroji pohledu vpravo; pod 680 px je to řada čtyř hodnot pod přepínačem pohledů. Během přepočtu zůstává předchozí výsledek ztlumený; podrobnosti jsou v popisku při najetí myší.
+
+Popisky ve 3D se řídí scénou (`data-tone` a `data-backdrop` na `[data-testid=viewport]`):
+- **Exteriér ve dne:** text bez podkladu, jako rozměry vpravo dole.
+- **Interiér:** za panelem je členitý strop a regály, proto dostane klidný podklad (bílá 90 %, bez rozmazání); spodní popisek má už dřív přechod `stage-scrim`.
+- **Večer:** všechny popisky (KPI, název haly, rozměry, upozornění) přejdou na světlý text, podklad i spodní přechod ztmavnou do tmavé navy.

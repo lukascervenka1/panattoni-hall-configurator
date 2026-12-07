@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLUMN_EDGE_INSET_M, columnFrame, findOpeningProblems, placeOpenings } from "./layout";
+import { COLUMN_EDGE_INSET_M, columnFrame, findOpeningProblems, officeLayout, placeOpenings } from "./layout";
 import { DEMO_GEOMETRY as G } from "./constants";
 import { configFor, patch } from "@/tests/helpers";
 
@@ -38,13 +38,30 @@ describe("okna administrativy a sloupy", () => {
     expect(findOpeningProblems(c.dimensions, placeOpenings(c))).toEqual([]);
   });
 
-  it("počet a plocha oken se posunem nemění (vstupují do ceny)", () => {
+  it("pásová okna: v každém poli mezi sloupy těsně vedle sebe, každé podlaží stejné, v úseku administrativy", () => {
     for (const c of CONFIGS) {
-      const office = c.office;
+      const office = officeLayout(c)!;
+      const { lengthM: L, widthM: W } = c.dimensions;
+      const frame = columnFrame(c.dimensions);
       const windows = placeOpenings(c).filter((o) => o.kind === "window");
-      const perFloorFront = Math.floor(office.areaM2 / office.floors / G.office.depthM / G.window.pitchM);
-      const perFloorSide = Math.floor(G.office.depthM / G.window.pitchM);
-      expect(windows.length).toBe((perFloorFront + perFloorSide) * office.floors);
+      const perFloor = windows.filter((o) => o.floor === 0);
+      expect(windows.length).toBe(perFloor.length * office.floors);
+      for (const [facade, columns, span] of [
+        ["front", frame.xs.map((x) => x + L / 2), [0, office.widthM]],
+        ["left", frame.zs.map((z) => z + W / 2), [W - office.depthM, W]],
+      ] as const) {
+        const us = perFloor.filter((o) => o.facade === facade).map((o) => o.centerU).sort((a, b) => a - b);
+        expect(us.length).toBeGreaterThan(0);
+        for (const u of us) {
+          expect(u - G.window.widthM / 2).toBeGreaterThanOrEqual(span[0]);
+          expect(u + G.window.widthM / 2).toBeLessThanOrEqual(span[1]);
+        }
+        // Sousední okna bez sloupu mezi sebou mají přesně rozteč pásu.
+        for (let i = 1; i < us.length; i++) {
+          const between = columns.some((col) => col > us[i - 1]! && col < us[i]!);
+          if (!between) expect(us[i]! - us[i - 1]!).toBeCloseTo(G.window.pitchM, 3);
+        }
+      }
     }
   });
 

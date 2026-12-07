@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useRef } from "react";
+import { propsEqualBySite } from "./memo";
+import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { HallConfig } from "@/configurator/schema/config";
@@ -11,9 +12,10 @@ import { buildDockTrucks, dockTruckPose } from "./dockTrucks";
 import { useTrafficWorld } from "./TrafficContext";
 
 /** Bounded, shared geometry: service demonstrations use the existing lightweight render loop. */
-export function ServiceTraffic({ config, dockHouse, build }: { config: HallConfig; dockHouse: boolean; build: BuildAnim }) {
+function ServiceTrafficView({ config, dockHouse, build }: { config: HallConfig; dockHouse: boolean; build: BuildAnim }) {
   const world = useTrafficWorld();
-  const operations = useMemo(() => buildServiceOperations(config, dockHouse), [config.dimensions, config.openings, dockHouse]);
+  // Se společným řízením dopravy se jezdí po jeho trasách (silnice může být delší); jinak po vlastních.
+  const operations = useMemo(() => world?.operations ?? buildServiceOperations(config, dockHouse), [world, config.dimensions, config.openings, dockHouse]); // eslint-disable-line react-hooks/exhaustive-deps
   // Vozíky u prvních tří kamionů u doků jezdí mezi dokem a návěsem, jen když kamion stojí u doku.
   const dockTrucks = useMemo(() => buildDockTrucks(layoutSurroundings(config), config.dimensions.widthM, dockHouse).slice(0, 3), [config.dimensions, config.openings, dockHouse]); // eslint-disable-line react-hooks/exhaustive-deps
   const parts = useMemo(() => ({ truck: buildParts("truck"), van: buildParts("van") }), []);
@@ -25,7 +27,7 @@ export function ServiceTraffic({ config, dockHouse, build }: { config: HallConfi
     operations.forEach((operation, index) => {
       const group = vehicles.current[index];
       if (!group) return;
-      const pose = world?.pose(`gate-${operation.id}`) ?? { ...servicePose(operation, time), visible: true };
+      const pose = world?.pose(`gate-${operation.id}`) ?? servicePose(operation, time);
       group.visible = build.env.current >= 0.95 && pose.visible;
       group.position.set(pose.x, 0.06, pose.z);
       group.rotation.y = pose.rotY;
@@ -57,3 +59,6 @@ export function ServiceTraffic({ config, dockHouse, build }: { config: HallConfi
     ))}
   </group>;
 }
+
+/** Překreslí se jen při změně vlastních vstupů, ne při přepnutí materiálu (viz memo.ts). */
+export const ServiceTraffic = memo(ServiceTrafficView, propsEqualBySite);

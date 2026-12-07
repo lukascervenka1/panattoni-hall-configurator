@@ -70,7 +70,7 @@ describe("kamiony u doků: příjezd, couvání, odjezd", () => {
         expect([p.x, p.z, p.rotY].every(Number.isFinite)).toBe(true);
         for (const [x, z] of corners(p)) expect(rectContains(hall, x, z, -0.05)).toBe(false);
         const before = prev[i];
-        if (before) expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeLessThan(1.05 * DOCK_TRUCK.approachSpeed * 0.25 + 1e-6);
+        if (before) expect(Math.hypot(p.x - before.x, p.z - before.z)).toBeLessThan(1.05 * DOCK_TRUCK.roadSpeed * 0.25 + 1e-6);
         prev[i] = p;
       });
       for (let i = 0; i < poses.length; i++) {

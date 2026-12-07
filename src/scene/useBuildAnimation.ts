@@ -7,10 +7,12 @@ import { useUiStore } from "@/configurator/state/ui-store";
 import { CONSTRUCTION, clamp01, displayConfig, easeOut, isSettled, stepSceneValues, valuesOf, type BuildValues } from "./build";
 import { CONSTRUCTION_DURATION, createConstructionClip, createRig } from "./constructionClip";
 
+/**
+ * Průběh stavby a vybavení: jen mutovatelné reference, objekt je po celou dobu života scény stejný (React.memo
+ * u dětí scény ho tak nepovažuje za změnu). Zobrazovaná konfigurace se vrací zvlášť (`useBuildAnimation().shown`).
+ */
 export interface BuildAnim {
   reducedMotion: boolean;
-  /** Platná zobrazená konfigurace; doky a vrata přibývají po jednom. */
-  shown: HallConfig;
   /** Mutovatelné hodnoty čtené v useFrame (bez překreslování Reactu). */
   state: MutableRefObject<{ floor: number; walls: number; roofDrop: number; roofReveal: number; officePop: number; ground: number }>;
   /** Pokrok vyrůstání vybavení haly (sloupy, regály, svítidla) a okolí (stromy, auta, stožáry). */
@@ -32,7 +34,7 @@ export interface BuildAnim {
  * 3. `reducedMotion`: žádné přechody, vše okamžitě v cílovém stavu.
  * Čas se po zásekách ořezává (dt ≤ 50 ms), aby se animace při kompilaci shaderů nepřeskočila.
  */
-export function useBuildAnimation(target: HallConfig, reducedMotion: boolean): BuildAnim {
+export function useBuildAnimation(target: HallConfig, reducedMotion: boolean): { anim: BuildAnim; shown: HallConfig } {
   const invalidate = useThree((s) => s.invalidate);
   const cur = useRef<BuildValues>(valuesOf(target));
   const tgtVals = useRef<BuildValues>(valuesOf(target));
@@ -191,5 +193,11 @@ export function useBuildAnimation(target: HallConfig, reducedMotion: boolean): B
     if (busy) invalidate();
   });
 
-  return { reducedMotion, shown, state, furnish, env, columns, beams, operationTime, busy: busyRef };
+  const anim = useMemo<BuildAnim>(
+    () => ({ reducedMotion, state, furnish, env, columns, beams, operationTime, busy: busyRef }),
+    // reference jsou stálé; nový objekt jen při změně omezení pohybu
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [reducedMotion],
+  );
+  return { anim, shown };
 }

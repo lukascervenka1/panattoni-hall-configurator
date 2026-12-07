@@ -23,6 +23,7 @@ export const HARD_LIMITS = {
   notchM: { min: 0, max: 1000 },
   count: { min: 0, max: 500 },
   officeAreaM2: { min: 0, max: 100_000 },
+  employees: { min: 0, max: 100_000 },
 } as const;
 
 const SelectionsSchema = z.object(
@@ -56,6 +57,27 @@ export const ConfigSchema = z.object({
     areaM2: z.number().finite().min(HARD_LIMITS.officeAreaM2.min).max(HARD_LIMITS.officeAreaM2.max),
     floors: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   }),
+  /** Energetika (verze 2): počty nabíjecích míst. Zdroj tepla, FVE a baterie jsou volby v `selections`. */
+  energy: z
+    .object({
+      carChargers: z.number().int().min(HARD_LIMITS.count.min).max(HARD_LIMITS.count.max),
+      truckChargers: z.number().int().min(HARD_LIMITS.count.min).max(HARD_LIMITS.count.max),
+    })
+    .default({ carChargers: 0, truckChargers: 0 }),
+  /** Lokalita a klient (verze 2). Poloha je bod na mapě a natočení haly; bez polohy se ukazuje ilustrativní okolí. */
+  site: z
+    .object({
+      employees: z.number().int().min(HARD_LIMITS.employees.min).max(HARD_LIMITS.employees.max),
+      location: z
+        .object({
+          lat: z.number().finite().min(-90).max(90),
+          lon: z.number().finite().min(-180).max(180),
+          /** Natočení podélné osy haly ve stupních od severu, po směru hodinových ručiček. */
+          bearingDeg: z.number().finite().min(0).max(360),
+        })
+        .nullable(),
+    })
+    .default({ employees: 0, location: null }),
   selections: SelectionsSchema,
 });
 
@@ -84,6 +106,12 @@ export function getParameter(config: HallConfig, id: ParameterId): number | bool
       return config.dimensions.notchLengthM;
     case "notch_width_m":
       return config.dimensions.notchWidthM;
+    case "car_chargers":
+      return config.energy.carChargers;
+    case "truck_chargers":
+      return config.energy.truckChargers;
+    case "employees":
+      return config.site.employees;
     case "shape":
       return config.dimensions.shape;
     case "daylight":
@@ -103,7 +131,10 @@ export function isNumericParameter(id: ParameterId): id is NumericParameterId {
     id === "office_area_m2" ||
     id === "office_floors" ||
     id === "notch_length_m" ||
-    id === "notch_width_m"
+    id === "notch_width_m" ||
+    id === "car_chargers" ||
+    id === "truck_chargers" ||
+    id === "employees"
   );
 }
 
@@ -144,6 +175,15 @@ export function withParameter(config: HallConfig, id: ParameterId, value: number
       break;
     case "notch_width_m":
       next.dimensions.notchWidthM = Number(value);
+      break;
+    case "car_chargers":
+      next.energy.carChargers = Number(value);
+      break;
+    case "truck_chargers":
+      next.energy.truckChargers = Number(value);
+      break;
+    case "employees":
+      next.site.employees = Number(value);
       break;
     case "shape":
       next.dimensions.shape = value === "L" ? "L" : "rect";

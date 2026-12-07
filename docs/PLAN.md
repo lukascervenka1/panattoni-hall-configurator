@@ -2,6 +2,10 @@
 
 Podle kap. 17 specifikace. Po každém milníku: co funguje, jak to ověřit, výsledky kontrol, omezení, další krok.
 
+## Verze 2 (feedback 2026-11-30)
+
+Nový směr: aplikace slouží klientovi i komerčnímu týmu, přibývá nájem a energie EUR/m², lokalita s mapou pozemků a energetika; rozsah končí nad Office. Rozpis, úkoly a otevřené otázky: [V2_ZADANI.md](V2_ZADANI.md).
+
 ## M0: základ projektu (hotovo)
 
 - Prázdný repozitář, jen zadání, HTML se seed daty a brand manuál. Bez git repozitáře.

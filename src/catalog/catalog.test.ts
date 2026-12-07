@@ -16,7 +16,7 @@ describe("demo katalog", () => {
     expect(CATEGORY_IDS).toHaveLength(13);
     expect(DEMO_CATALOG.options).toHaveLength(45);
     for (const c of CATEGORY_IDS) expect(DEMO_CATALOG.options.some((o) => o.category_id === c)).toBe(true);
-    const technology = ["heating_hall", "heating_office", "lighting", "photovoltaics", "partition"];
+    const technology = ["heat_source", "lighting", "photovoltaics", "battery", "partition"];
     for (const o of DEMO_CATALOG.options) {
       const hasPrice = DEMO_CATALOG.prices.some((p) => p.option_id === o.option_id);
       if (technology.includes(o.category_id)) expect(hasPrice).toBe(o.details.is_standard);
